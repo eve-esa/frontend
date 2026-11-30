@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { fetchIngestJob, type IngestJob } from "./useConversationDocuments";
 
 /**
@@ -6,8 +7,12 @@ import { fetchIngestJob, type IngestJob } from "./useConversationDocuments";
  * conversation; Stop cancels it before anything reaches the model.
  */
 
-const POLL_MS = 3000;
-const MAX_WAIT_MS = 30 * 60 * 1000;
+export const POLL_MS = 3000;
+// A poll that fails on the server or the network backs off up to this.
+export const MAX_BACKOFF_MS = 30_000;
+// The backend owns the deadline: it fails a job with no parser result after
+// PARSE_TIMEOUT_SECONDS (60 min). This is only a safety net just above it.
+export const MAX_WAIT_MS = 65 * 60 * 1000;
 
 const waits = new Map<string, { canceled: boolean }>();
 
@@ -36,27 +41,41 @@ const pause = (ms: number, wait: { canceled: boolean }) =>
     tick();
   });
 
-/** Resolves with the finished job (done or failed); throws DocumentWaitCanceled on Stop. */
+const failedJob = (jobId: string): IngestJob => ({
+  job_id: jobId,
+  status: "failed",
+  error_code: "document_ingest_failed",
+});
+
+/**
+ * Resolves with the finished job (done or failed); throws DocumentWaitCanceled
+ * on Stop. A 4xx (the job is gone or not ours) ends the wait as failed at
+ * once; a 5xx or a network error is retried with a growing delay.
+ */
 export const waitForIngestJob = async (
   conversationId: string,
   jobId: string,
-): Promise<Pick<IngestJob, "status" | "error_code">> => {
+): Promise<IngestJob> => {
   const wait = { canceled: false };
   waits.set(conversationId, wait);
   const started = Date.now();
+  let delay = POLL_MS;
   try {
     for (;;) {
       if (wait.canceled) throw new DocumentWaitCanceled();
       try {
         const job = await fetchIngestJob(jobId);
         if (job.status === "done" || job.status === "failed") return job;
-      } catch {
-        // A missed poll is retried.
+        delay = POLL_MS;
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        if (status !== undefined && status >= 400 && status < 500) {
+          return failedJob(jobId);
+        }
+        delay = Math.min(delay * 2, MAX_BACKOFF_MS);
       }
-      if (Date.now() - started > MAX_WAIT_MS) {
-        return { status: "failed", error_code: "document_ingest_failed" };
-      }
-      await pause(POLL_MS, wait);
+      if (Date.now() - started > MAX_WAIT_MS) return failedJob(jobId);
+      await pause(delay, wait);
     }
   } finally {
     if (waits.get(conversationId) === wait) waits.delete(conversationId);

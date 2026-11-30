@@ -36,7 +36,8 @@ export const parseDraftNewConversation = (
           : undefined,
         sentDocuments:
           parsed.sentDocuments &&
-          typeof parsed.sentDocuments.jobId === "string" &&
+          (typeof parsed.sentDocuments.jobId === "string" ||
+            parsed.sentDocuments.jobId === null) &&
           Array.isArray(parsed.sentDocuments.documents)
             ? parsed.sentDocuments
             : undefined,

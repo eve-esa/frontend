@@ -38,15 +38,22 @@ export const JOB_ERROR_MESSAGES: Record<string, string> = {
     "Reading documents is not available right now. Try again later.",
 };
 
-/** Documents sent with a message: their chips, and the job that processes them. */
+/**
+ * Documents sent with a message: their chips, and the job that processes them.
+ * ``jobId`` is null when the backend parsed them during the upload (201, its
+ * background ingest off): they are ready, nothing to wait for. ``skipped``:
+ * files that upload could not read.
+ */
 export type SentDocuments = {
   documents: ImageAttachment[];
-  jobId: string;
+  jobId: string | null;
+  skipped?: string[];
 };
 
 /**
- * Upload files as documents of a conversation. The backend stores them and
- * queues one background job (202); the chat turn waits for that job.
+ * Upload files as documents of a conversation. With background ingest the
+ * backend stores them and queues one job (202) the chat turn waits for;
+ * without it, it parses them during the request (201, no job id).
  */
 export const uploadConversationDocuments = async (
   conversationId: string,
@@ -72,14 +79,66 @@ export const uploadConversationDocuments = async (
       };
     },
   );
-  return { documents, jobId: data.job_id };
+  return {
+    documents,
+    jobId: typeof data.job_id === "string" && data.job_id ? data.job_id : null,
+    skipped: Array.isArray(data.skipped) ? data.skipped : [],
+  };
+};
+
+/** One document of an ingest job, as GET /document-ingest-jobs/{id} reports it. */
+export type IngestJobDocument = {
+  document_id: string;
+  status: "queued" | "processing" | "ready" | "failed";
+  error_code: string | null;
 };
 
 export type IngestJob = {
   job_id: string;
-  // parsing: with the document parser (backend DOCUMENT_PARSER=queue), still waiting.
+  // parsing: handed to the document parser, still waiting.
   status: "queued" | "running" | "parsing" | "done" | "failed";
   error_code: string | null;
+  /** Chunks per document that made it; a document missing here was dropped. */
+  chunk_counts?: Record<string, number>;
+  /** Per-document outcome, when the backend reports it. */
+  documents?: IngestJobDocument[];
+};
+
+/**
+ * Which documents of a finished job are ready and which failed, with the
+ * failure code. A failed job fails them all. A done job can still have
+ * dropped some: read its per-document states when present, else its chunk
+ * counts (a document without chunks did not make it).
+ */
+export const documentOutcomes = (
+  job: Pick<IngestJob, "status" | "error_code" | "chunk_counts" | "documents">,
+  ids: string[],
+): { ready: string[]; failed: { id: string; code: string }[] } => {
+  const fallback = job.error_code ?? "document_ingest_failed";
+  if (job.status === "failed") {
+    return { ready: [], failed: ids.map((id) => ({ id, code: fallback })) };
+  }
+  if (job.documents) {
+    const byId = new Map(job.documents.map((doc) => [doc.document_id, doc]));
+    const ready: string[] = [];
+    const failed: { id: string; code: string }[] = [];
+    for (const id of ids) {
+      const doc = byId.get(id);
+      if (doc?.status === "ready") ready.push(id);
+      else failed.push({ id, code: doc?.error_code ?? "document_ingest_failed" });
+    }
+    return { ready, failed };
+  }
+  if (job.chunk_counts) {
+    const counts = job.chunk_counts;
+    return {
+      ready: ids.filter((id) => (counts[id] ?? 0) > 0),
+      failed: ids
+        .filter((id) => !((counts[id] ?? 0) > 0))
+        .map((id) => ({ id, code: "document_ingest_failed" })),
+    };
+  }
+  return { ready: [...ids], failed: [] };
 };
 
 /** The state of one background ingest job. */

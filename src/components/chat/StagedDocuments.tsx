@@ -41,10 +41,12 @@ export const StagedDocuments = ({
           <span className="max-w-48 truncate">{file.name}</span>
           <button
             type="button"
+            data-testid="staged-document-remove"
             aria-label={`Remove ${file.name}`}
             disabled={disabled}
             onClick={() => onRemove(file)}
-            className="ml-1 flex h-4 w-4 items-center justify-center rounded-full text-natural-300 hover:bg-primary-600 hover:text-natural-50 cursor-pointer disabled:opacity-50"
+            // Same remove token as AttachmentPreviewList: a filled chip, readable in dark (3:1 or more).
+            className="ml-1 flex h-5 w-5 items-center justify-center rounded-full border border-primary-400 bg-primary-600 text-natural-50 hover:bg-primary-500 cursor-pointer disabled:opacity-50"
           >
             <FontAwesomeIcon icon={faXmark} className="h-3 w-3" />
           </button>
