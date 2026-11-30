@@ -51,6 +51,7 @@ import {
 import { isPersistedId } from "@/services/useReportBug";
 import { ReportBugDialog } from "./ReportBugDialog";
 import { openBugReport } from "@/observability/reportReplay";
+import { messageTurnTotalS } from "@/utilities/agentSteps";
 
 type Hallucination = NonNullable<MessageType["hallucination"]>;
 
@@ -497,6 +498,7 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
                   toggleMessageSidebar("trace", {
                     trace: message?.trace || [],
                     question: message?.input,
+                    totalS: messageTurnTotalS(message?.trace, message?.metadata, Boolean(message?.stopped)),
                     messageId: message?.id,
                   })
                 }

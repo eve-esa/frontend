@@ -34,7 +34,7 @@ describe("TraceTimeline", () => {
     expect(html).toContain('aria-label="Step 1, Agent, Planned next action, 2.00 s"');
     expect(html).toContain('aria-label="Step 2, Tool, search_docs, 1.00 s"');
     expect(html).toContain('aria-label="Step 3, Answer, Final answer, 5.00 s"');
-    expect(html).toContain('aria-label="Timeline, 8.00 s in total"');
+    expect(html).toContain('aria-label="Timeline, steps end at 8.00 s"');
   });
 
   it("places segments proportionally", () => {
