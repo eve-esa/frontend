@@ -21,12 +21,11 @@ test.describe("answer with sources @dev", () => {
     if (agentic) {
       // Agentic route: the trace replaces the rewritten query label; inline agent steps with
       // FEATURE_AGENT_STEPS on, the footer Trace button with it off or FEATURE_TRACE_SIDEBAR on.
-      expect(await chat.messages.hasTrace(agentSteps, sidebar)).toBe(true);
+      await chat.messages.expectTrace(agentSteps, sidebar);
     } else {
       // Classic route (prod at 1.0.0): rewritten query shown, no trace of either kind.
       expect(await chat.messages.hasSearchedForLabel()).toBe(true);
-      expect(await chat.messages.hasTraceButton()).toBe(false);
-      expect(await chat.messages.hasAgentSteps()).toBe(false);
+      await chat.messages.expectNoTrace();
     }
 
     await expect

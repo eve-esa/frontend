@@ -181,10 +181,16 @@ export class MessagePanel {
 
   /**
    * Footer Trace button of the last turn: rendered with FEATURE_AGENT_STEPS off, or on together
-   * with FEATURE_TRACE_SIDEBAR.
+   * with FEATURE_TRACE_SIDEBAR. The footer appears only after the stream ends and the turn is
+   * refetched, so read it through a web-first assertion, never an instant visibility check.
    */
-  hasTraceButton(): Promise<boolean> {
-    return this.last.getByTestId("message-trace-button").isVisible();
+  get traceButton(): Locator {
+    return this.last.getByTestId("message-trace-button");
+  }
+
+  /** Footer of the last turn: the thumbs are always there once the footer is rendered. */
+  async waitForFooter(timeout = 15_000): Promise<void> {
+    await expect(this.last.getByTestId("message-thumb-up")).toBeVisible({ timeout });
   }
 
   /** The inline agent steps block of the last turn (agentic turns, FEATURE_AGENT_STEPS on). */
@@ -197,11 +203,19 @@ export class MessagePanel {
   }
 
   /**
-   * Whether the last turn shows what the agent did: the inline agent steps with
+   * Waits until the last turn shows what the agent did: the inline agent steps with
    * FEATURE_AGENT_STEPS on, the footer Trace button with it off or with FEATURE_TRACE_SIDEBAR on.
    */
-  hasTrace(agentSteps: boolean, sidebar: boolean): Promise<boolean> {
-    return !agentSteps || sidebar ? this.hasTraceButton() : this.hasAgentSteps();
+  async expectTrace(agentSteps: boolean, sidebar: boolean, timeout = 15_000): Promise<void> {
+    const target = !agentSteps || sidebar ? this.traceButton : this.lastAgentSteps;
+    await expect(target).toBeVisible({ timeout });
+  }
+
+  /** Once the footer is rendered, the last turn carries no trace of either kind. */
+  async expectNoTrace(): Promise<void> {
+    await this.waitForFooter();
+    await expect(this.traceButton).toBeHidden();
+    await expect(this.lastAgentSteps).toBeHidden();
   }
 
   /** Opens the agent steps block of the last turn when it folded itself after the answer. */
