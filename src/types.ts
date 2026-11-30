@@ -216,9 +216,11 @@ export type MessageType = {
     // frontend's signal that empty output means failure, not an empty answer.
     // Unknown codes must be treated as upstream_error.
     error?: {
-      code?: "timeout" | "upstream_error" | "empty_answer" | string;
+      code?: "timeout" | "turn_deadline" | "upstream_error" | "empty_answer" | string;
       type?: string;
       message?: string;
+      // The limit that was hit, in seconds, when the backend knows it.
+      limit_s?: number;
     };
   };
 };
