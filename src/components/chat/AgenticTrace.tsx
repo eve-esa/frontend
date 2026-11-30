@@ -7,7 +7,6 @@ import {
   formatDuration,
   normalizeTrace,
 } from "@/utilities/agentTrace";
-import { traceTotalS } from "@/utilities/agentSteps";
 import { TraceStepCard } from "./trace/TraceStepCard";
 import { TraceTimeline } from "./trace/TraceTimeline";
 
@@ -16,24 +15,18 @@ type AgenticTraceProps = {
   trace: AgenticTraceStep[];
   // The user message this trace answered, shown above the steps.
   question?: string;
-  // The message's metadata and stopped flag: the total follows the steps header.
-  metadata?: unknown;
-  stopped?: boolean;
+  // The turn total the steps header shows (`messageTurnTotalS`), computed by the caller.
+  totalS?: number | null;
 };
 
 export const AgenticTrace = ({
   onToggle,
   trace,
   question,
-  metadata,
-  stopped = false,
+  totalS = null,
 }: AgenticTraceProps) => {
   const view = useMemo(() => normalizeTrace(trace), [trace]);
   const timeline = useMemo(() => buildTimeline(view), [view]);
-  const totalS = useMemo(
-    () => traceTotalS(view.totalS, metadata, stopped),
-    [view.totalS, metadata, stopped],
-  );
   const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(
     () => new Set(view.steps.map((step) => step.index)),
   );

@@ -52,6 +52,7 @@ import {
   type AgentStepRow,
   type AgentStepStatus,
   type AgentStepsView,
+  turnTotalS,
 } from "@/utilities/agentSteps";
 import { truncateForDisplay } from "@/utilities/agentTrace";
 import {
@@ -1120,8 +1121,8 @@ const AgentStepsBlock = ({
   // (MCP loading, sandbox start): the turn took at least as long as the
   // backend's stored turn time and the wall clock from the send. After a
   // reload only the first two exist.
-  const timed = [view.totalS, stopped ? null : workS, runS].filter((n): n is number => n !== null);
-  const totalS = timed.length > 0 ? Math.max(...timed) : null;
+  const storedTotalS = turnTotalS(view.totalS, workS, stopped);
+  const totalS = runS === null ? storedTotalS : Math.max(storedTotalS ?? 0, runS);
   const context = useMemo<BlockContext>(
     () => ({ catalog: collections, modelLabel, conversationId }),
     [collections, modelLabel, conversationId],
