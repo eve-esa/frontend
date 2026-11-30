@@ -497,6 +497,8 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
                   toggleMessageSidebar("trace", {
                     trace: message?.trace || [],
                     question: message?.input,
+                    metadata: message?.metadata,
+                    stopped: Boolean(message?.stopped),
                     messageId: message?.id,
                   })
                 }

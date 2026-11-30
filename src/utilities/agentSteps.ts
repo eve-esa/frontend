@@ -1356,3 +1356,17 @@ export const turnTimeS = (metadata: unknown): number | null => {
   }
   return null;
 };
+
+/** The trace panel total: the larger of the last step's end and the turn time
+ * the backend stored, so the panel agrees with the steps header after a
+ * reload. A stopped turn ignores the stored time, as the header does. Null
+ * stays null (legacy traces without timings). */
+export const traceTotalS = (
+  traceEndS: number | null,
+  metadata: unknown,
+  stopped = false,
+): number | null => {
+  if (traceEndS === null) return null;
+  const stored = stopped ? null : turnTimeS(metadata);
+  return stored === null ? traceEndS : Math.max(traceEndS, stored);
+};

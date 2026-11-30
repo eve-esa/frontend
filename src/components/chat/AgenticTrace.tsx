@@ -7,6 +7,7 @@ import {
   formatDuration,
   normalizeTrace,
 } from "@/utilities/agentTrace";
+import { traceTotalS } from "@/utilities/agentSteps";
 import { TraceStepCard } from "./trace/TraceStepCard";
 import { TraceTimeline } from "./trace/TraceTimeline";
 
@@ -15,11 +16,24 @@ type AgenticTraceProps = {
   trace: AgenticTraceStep[];
   // The user message this trace answered, shown above the steps.
   question?: string;
+  // The message's metadata and stopped flag: the total follows the steps header.
+  metadata?: unknown;
+  stopped?: boolean;
 };
 
-export const AgenticTrace = ({ onToggle, trace, question }: AgenticTraceProps) => {
+export const AgenticTrace = ({
+  onToggle,
+  trace,
+  question,
+  metadata,
+  stopped = false,
+}: AgenticTraceProps) => {
   const view = useMemo(() => normalizeTrace(trace), [trace]);
   const timeline = useMemo(() => buildTimeline(view), [view]);
+  const totalS = useMemo(
+    () => traceTotalS(view.totalS, metadata, stopped),
+    [view.totalS, metadata, stopped],
+  );
   const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(
     () => new Set(view.steps.map((step) => step.index)),
   );
@@ -61,10 +75,10 @@ export const AgenticTrace = ({ onToggle, trace, question }: AgenticTraceProps) =
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg 3xl:text-3xl text-natural-50">Agent trace</h2>
           <div className="flex items-center gap-3">
-            {view.totalS !== null && (
+            {totalS !== null && (
               <span className="text-xs text-natural-200 tabular-nums">
                 <span className="text-primary-300">Total </span>
-                {formatDuration(view.totalS)}
+                {formatDuration(totalS)}
               </span>
             )}
             <button
