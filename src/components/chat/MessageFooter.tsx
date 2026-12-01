@@ -587,7 +587,7 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
               </div>
             )}
             {failedModelNotice && (
-              <p data-testid="fallback-reason" className="text-sm text-danger-400 [overflow-wrap:anywhere]">
+              <p data-testid="fallback-reason" className="text-sm text-danger-300 [overflow-wrap:anywhere]">
                 {failedModelNotice}
               </p>
             )}

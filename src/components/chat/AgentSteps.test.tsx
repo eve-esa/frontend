@@ -267,25 +267,15 @@ describe("AgentSteps after the stream, when the custom model failed", () => {
     expect(html).toContain("401: the API key was refused");
   });
 
-  it("leaves the live switch row alone while streaming", () => {
+  it("ignores the stored fallback while streaming, so the trace row is not doubled", () => {
+    // A live turn whose trace already has step rows: the stored fallback
+    // belongs to the message once it is read back, never to the stream.
     const html = renderToStaticMarkup(
-      <AgentSteps
-        activity={[
-          done({
-            id: "m1",
-            label: "Switched to fallback",
-            kind: "model_fallback",
-            modelTo: "fallback",
-            fallbackReason: "agent_error",
-            fallbackDetail: "401: the API key was refused",
-          }),
-        ]}
-        fallback={STORED_FALLBACK}
-        live
-        answerStarted={false}
-      />,
+      <AgentSteps trace={enrichedTrace("ok")} fallback={STORED_FALLBACK} live answerStarted={false} />,
     );
-    expect(html.match(/data-testid="agent-step-fallback-detail"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).not.toContain('data-kind="fallback"');
+    expect(html).not.toContain("401: the API key was refused");
   });
 });
 
