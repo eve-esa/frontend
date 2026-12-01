@@ -11,6 +11,7 @@ import { ArtifactDownloadChip } from "@/components/ui/ArtifactDownloadChip";
 import { toImageAttachment } from "@/utilities/attachments";
 import { stripIncompleteImage } from "@/utilities/stripIncompleteImage";
 import { createAutoFollow } from "@/utilities/autoFollow";
+import { generationErrorText, partialAnswerNotice } from "@/utilities/generationError";
 import {
   monotonicStreamingOutput,
   selectStreamingCandidate,
@@ -36,7 +37,14 @@ import {
 } from "@/utilities/citations";
 import { CitationsProvider } from "./citations/CitationsContext";
 import { MessageSources } from "./citations/MessageSources";
-import { turnTimeS, hasAgentStepRows, sendTimeFromId, turnStartFromId, type CollectionCatalog } from "@/utilities/agentSteps";
+import {
+  turnTimeS,
+  hasAgentStepRows,
+  sendTimeFromId,
+  storedFallback,
+  turnStartFromId,
+  type CollectionCatalog,
+} from "@/utilities/agentSteps";
 import { answeredModelLabel } from "@/utilities/modelLabel";
 
 const NO_MARKERS: readonly MarkerInstance[] = [];
@@ -99,6 +107,17 @@ export const Message = ({
   );
 
   const isStreamingTarget = (isSending || isRunning) && isLastMessage;
+  // A timeout that cut an answer already on screen: say so under the text,
+  // once the stream is over. A user Stop has its own line.
+  const incompleteNotice =
+    !isStreamingTarget && !message.stopped && message.output
+      ? partialAnswerNotice(message.metadata?.error)
+      : null;
+  // Announced only when this turn streamed here: a cut turn read back with
+  // the conversation is history, and a live region per old turn would make
+  // a screen reader read every one of them at load.
+  const [streamedHere, setStreamedHere] = useState(isStreamingTarget);
+  if (isStreamingTarget && !streamedHere) setStreamedHere(true);
 
   // Live tool activity of the active streaming target. FEATURE_AGENT_STEPS
   // on: it drives the agent steps block, which reads the stored trace once
@@ -119,12 +138,18 @@ export const Message = ({
   // A stopped turn says "stopped" once: with the steps block on screen its
   // header does ("Stopped after 14s"), and the legacy line is kept for
   // screen readers only. Flag off, the line shows as before.
+  // The switch row and why the chosen model failed, once the message is
+  // read back: the stored trace keeps no switch step.
+  const fallback = useMemo(
+    () => storedFallback(message),
+    [message.request_input, message.metadata],
+  );
   const stepsShowStop = useMemo(
     () =>
       AGENT_STEPS_ENABLED &&
       Boolean(message.stopped) &&
-      hasAgentStepRows(message.tool_activity, message.trace, true),
-    [message.stopped, message.tool_activity, message.trace],
+      hasAgentStepRows(message.tool_activity, message.trace, true, fallback),
+    [message.stopped, message.tool_activity, message.trace, fallback],
   );
   const stoppedLineClass = stepsShowStop ? "sr-only" : undefined;
 
@@ -411,6 +436,7 @@ export const Message = ({
             <AgentSteps
               activity={toolActivity}
               trace={message.trace}
+              fallback={fallback}
               live={isStreamingTarget}
               answerStarted={Boolean(effectiveOutput)}
               stopped={Boolean(message.stopped)}
@@ -468,6 +494,15 @@ export const Message = ({
                   Generation stopped
                 </p>
               )}
+              {incompleteNotice && (
+                <p
+                  data-testid="message-incomplete"
+                  role={streamedHere ? "status" : undefined}
+                  className="mt-2 text-sm text-danger-300"
+                >
+                  {incompleteNotice}
+                </p>
+              )}
             </>
           ) : showLoading ? (
             <div
@@ -515,11 +550,7 @@ export const Message = ({
                 // a blank bubble with no trace of what happened.
                 Boolean(message.metadata?.error)) ? (
             <p data-testid="message-error" className="text-danger-400">
-              {message.metadata?.error?.code === "timeout"
-                ? "The model did not answer in time. It may be warming up: retry in a moment."
-                : message.metadata?.error?.code === "empty_answer"
-                  ? "The model returned an empty answer. Retry in a moment."
-                  : "Something went wrong! Retry please your request."}
+              {generationErrorText(message.metadata?.error)}
             </p>
           ) : null}
         </div>

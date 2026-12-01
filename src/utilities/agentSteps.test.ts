@@ -16,6 +16,8 @@ import {
   buildStepsFromTrace,
   displayModel,
   stepServerAndTool,
+  storedFallback,
+  withStoredFallback,
 } from "./agentSteps";
 import type { ToolActivityEntry } from "@/types";
 
@@ -258,5 +260,63 @@ describe("live reasoning", () => {
       },
     ]);
     expect(view.rows[0]).toMatchObject({ kind: "reasoning", preview: "hmm", title: "Thought for 3s" });
+  });
+});
+
+describe("stored fallback", () => {
+  const custom = (prompts: Record<string, unknown>, endpoint: Record<string, unknown> | null = { answered: "fallback" }) => ({
+    request_input: { custom_model_id: "cm1" },
+    metadata: { prompts, endpoint },
+  });
+
+  it("reads the custom model's label and reason off the stored message", () => {
+    expect(
+      storedFallback(
+        custom({
+          used_fallback_llm: true,
+          custom_model_display_name: "My Claude",
+          custom_model_name: "claude-opus-4-8",
+          fallback_reason: " 401: the API key was refused ",
+        }),
+      ),
+    ).toEqual({ to: "fallback", from: "My Claude", detail: "401: the API key was refused" });
+  });
+
+  it("keeps a reason stored on a turn that was cut after the switch", () => {
+    expect(storedFallback(custom({ fallback_reason: "404: the model was not found" }, null))).toEqual({
+      to: "fallback",
+      from: null,
+      detail: "404: the model was not found",
+    });
+  });
+
+  it("shows no reason on a platform turn, and nothing without a fallback", () => {
+    const platform = {
+      request_input: { custom_model_id: null },
+      metadata: { prompts: { used_fallback_llm: true, fallback_reason: "429: slow down" }, endpoint: { answered: "fallback" } },
+    };
+    expect(storedFallback(platform)).toEqual({ to: "fallback", from: null, detail: null });
+    expect(storedFallback(custom({ used_fallback_llm: false }))).toBeNull();
+    expect(storedFallback(null)).toBeNull();
+  });
+
+  it("puts the reason under the trace's own switch row instead of adding one", () => {
+    const trace = [
+      { node: "model", role: "assistant", content: "", model_fallback: "fallback", started_at_s: 0, latency_s: 1 },
+    ];
+    const rows = buildStepsFromTrace(trace, {
+      fallback: { to: "fallback", from: "My Claude", detail: "401: refused" },
+    }).rows.filter((row) => row.kind === "model_switch");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].preview).toBe("401: refused");
+    expect(rows[0].modelFrom).toBe("My Claude");
+  });
+
+  it("adds the switch row first when the trace has none, and changes nothing without a fallback", () => {
+    const rows = withStoredFallback([], { to: "fallback", from: null, detail: "x" });
+    expect(rows.map((row) => [row.kind, row.title, row.preview])).toEqual([
+      ["model_switch", "Switched to fallback: model error", "x"],
+    ]);
+    expect(withStoredFallback([], null)).toEqual([]);
   });
 });

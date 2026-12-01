@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPaperPlane } from "@fortawesome/free-regular-svg-icons";
 import {
   faArrowRight,
+  faGear,
   faPlus,
   faPaperclip,
   faSearch,
@@ -27,6 +28,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/Select";
@@ -59,6 +61,7 @@ import {
   type MessageType,
 } from "@/types";
 import { generatePath, useNavigate, useParams } from "react-router-dom";
+import { settingsPath } from "@/pages/settings/sections";
 import api from "@/services/axios";
 import {
   documentErrorMessage,
@@ -185,6 +188,13 @@ export type MessageInputProps = {
    */
   showDisclaimer?: boolean;
 };
+
+/**
+ * The last entry of the model picker: not a model, the way to add one. It
+ * opens Settings, Models (or the custom models dialog with the Settings page
+ * off) and never becomes the selection.
+ */
+export const MANAGE_MODELS_VALUE = "action:manage-models";
 
 export const MessageInput = ({
   variant = "primary",
@@ -542,6 +552,7 @@ export const MessageInput = ({
       CUSTOM_MODELS_ENABLED ? listedModels : withoutCustomModels(listedModels),
     [listedModels],
   );
+  const hasCustomModels = (models?.custom?.length ?? 0) > 0;
   const [isAnimatingOut, setIsAnimatingOut] = useState(false);
   const modelsRef = useRef(models);
   useEffect(() => {
@@ -922,6 +933,14 @@ export const MessageInput = ({
                           // record a selection the user never made and blank
                           // the trigger.
                           if (!value) return;
+                          if (value === MANAGE_MODELS_VALUE) {
+                            if (SETTINGS_PAGE_ENABLED) {
+                              navigate(settingsPath("models"));
+                            } else {
+                              setCustomModelsOpen(true);
+                            }
+                            return;
+                          }
                           setModelSelectionValue(value);
                           setStoredModelSelection(
                             parseModelSelectionValue(value),
@@ -971,6 +990,24 @@ export const MessageInput = ({
                               ))}
                             </>
                           ) : null}
+                          {CUSTOM_MODELS_ENABLED && (
+                            <>
+                              <SelectSeparator />
+                              <SelectItem
+                                value={MANAGE_MODELS_VALUE}
+                                data-testid="composer-model-picker-manage"
+                              >
+                                <FontAwesomeIcon
+                                  icon={hasCustomModels ? faGear : faPlus}
+                                  aria-hidden
+                                  className="size-3.5"
+                                />
+                                {hasCustomModels
+                                  ? "Manage your models"
+                                  : "Add your own model"}
+                              </SelectItem>
+                            </>
+                          )}
                         </SelectContent>
                       </Select>
                     </div>

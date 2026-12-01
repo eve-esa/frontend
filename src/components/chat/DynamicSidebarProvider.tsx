@@ -36,6 +36,8 @@ export type SidebarContent = {
     trace?: AgenticTraceStep[];
     // The user message a trace answered, for the trace panel header.
     question?: string;
+    // The turn total the trace panel shows, as the steps header computes it.
+    totalS?: number | null;
     messageId?: string;
     // The conversation whose sandbox and files the sandbox panel shows.
     conversationId?: string;
@@ -163,6 +165,7 @@ export const DynamicSidebarProvider = ({ children }: SidebarProviderProps) => {
             onToggle={closeDynamicSidebar}
             trace={content.props?.trace || []}
             question={content.props?.question}
+            totalS={content.props?.totalS}
           />
         );
       case "shared-collections":

@@ -69,6 +69,11 @@ import {
   STREAM_STATUS_NOTICES_ENABLED,
 } from "@/utilities/features";
 import { shouldShowPreAnswerNotice } from "@/utilities/preAnswerNotices";
+import {
+  generationErrorText,
+  readGenerationError,
+  type GenerationErrorInfo,
+} from "@/utilities/generationError";
 import { rememberTraceFromFinalEvent } from "@/observability/lastTrace";
 import {
   clearBusyNotice,
@@ -305,8 +310,11 @@ export const useSendRequest = (conversationId?: string) => {
         // the onEvent closure, and control-flow narrowing would otherwise
         // collapse the variable to null after the await.
         const streamError: {
-          current: { code?: string; message?: string } | null;
+          current: { code?: string; message?: string; limit_s?: number } | null;
         } = { current: null };
+        // A timeout after streamed text rides on `final` as its `error` field:
+        // kept so the partial answer shows why it ends where it does.
+        let finalError: GenerationErrorInfo | null = null;
 
         await withBusyRetry(busyKey, () => postStream({
           url: streamUrl,
@@ -326,7 +334,7 @@ export const useSendRequest = (conversationId?: string) => {
               // the stream right after. Captured here, thrown after postStream
               // so the mutation rejects instead of resolving into an empty
               // answer indistinguishable from success.
-              const { code, message } = evt as Record<string, unknown>;
+              const { code, message, limit_s } = evt as Record<string, unknown>;
               streamError.current = {
                 code: typeof code === "string" ? code : undefined,
                 message:
@@ -335,8 +343,25 @@ export const useSendRequest = (conversationId?: string) => {
                     : typeof content === "string"
                       ? content
                       : undefined,
+                ...(typeof limit_s === "number" ? { limit_s } : {}),
               };
-              updateTemp(clearSummarizing);
+              const failure = readGenerationError(evt);
+              // On the temp message too: a failure after a partial answer has
+              // no toast (it would contradict the text), so the inline notice
+              // is what tells the user the answer was cut.
+              updateTemp((msg) =>
+                clearSummarizing(
+                  failure
+                    ? {
+                        ...msg,
+                        metadata: {
+                          ...msg.metadata,
+                          error: failure,
+                        } as MessageType["metadata"],
+                      }
+                    : msg,
+                ),
+              );
             } else if (type === "token" && typeof content === "string") {
               streamedOutput += content;
               updateTemp((msg) =>
@@ -357,6 +382,7 @@ export const useSendRequest = (conversationId?: string) => {
             } else if (type === "final" && typeof answer === "string") {
               finalAnswer = answer;
               streamedOutput = answer;
+              finalError = readGenerationError((evt as Record<string, unknown>).error);
               const artifactIds = (evt as Record<string, unknown>)
                 .artifact_ids;
               if (Array.isArray(artifactIds)) {
@@ -443,6 +469,8 @@ export const useSendRequest = (conversationId?: string) => {
           err.name = "GenerationError";
           (err as Error & { generationCode?: string }).generationCode =
             streamError.current.code;
+          (err as Error & { generationLimitS?: number }).generationLimitS =
+            streamError.current.limit_s;
           throw err;
         }
 
@@ -465,8 +493,13 @@ export const useSendRequest = (conversationId?: string) => {
           },
           attachments,
           artifact_ids: finalArtifactIds,
-          ...(citationMeta.current
-            ? { metadata: citationMeta.current as MessageType["metadata"] }
+          ...(citationMeta.current || finalError
+            ? {
+                metadata: {
+                  ...(citationMeta.current ?? {}),
+                  ...(finalError ? { error: finalError } : {}),
+                } as MessageType["metadata"],
+              }
             : {}),
         });
       } catch (e) {
@@ -697,9 +730,12 @@ export const useSendRequest = (conversationId?: string) => {
 
       const generationCode = (error as Error & { generationCode?: string })
         .generationCode;
-      const errorMessage =
-        watchdogTimedOut || generationCode === "timeout"
-          ? "The model did not answer in time. It may be warming up: retry in a moment."
+      const generationLimitS = (error as Error & { generationLimitS?: number })
+        .generationLimitS;
+      const errorMessage = watchdogTimedOut
+        ? generationErrorText({ code: "timeout" })
+        : generationCode === "timeout" || generationCode === "turn_deadline"
+          ? generationErrorText({ code: generationCode, limit_s: generationLimitS })
           : name === "GenerationError"
             ? "Generation failed. Retry in a moment."
             : handleApiError(error);

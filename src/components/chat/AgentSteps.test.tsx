@@ -176,6 +176,28 @@ describe("AgentSteps block", () => {
     expect(html).not.toContain('data-testid="agent-steps-retry"');
   });
 
+  it("shows why the model failed under the switch", () => {
+    const html = renderToStaticMarkup(
+      <AgentSteps
+        activity={[
+          done({
+            id: "m1",
+            label: "Switched to fallback",
+            kind: "model_fallback",
+            modelTo: "fallback",
+            fallbackReason: "agent_error",
+            fallbackDetail: "400: `temperature` is deprecated for this model.",
+          }),
+        ]}
+        live
+        answerStarted={false}
+      />,
+    );
+    expect(html).toContain("Switched to fallback: model error");
+    expect(html).toContain('data-testid="agent-step-fallback-detail"');
+    expect(html).toContain("400: `temperature` is deprecated for this model.");
+  });
+
 });
 
 // A successful run as the enriched backend frames persist it (feat/agent-step-frames):
@@ -218,6 +240,44 @@ const enrichedTrace = (execStatus: "ok" | "error"): AgenticTraceStep[] =>
     },
     { node: "model", role: "assistant", content: "Sentinel-3 OLCI ... 3**50 = 717897987691852588770249.", started_at_s: 12.399, latency_s: 3.893 },
   ] as unknown as AgenticTraceStep[];
+
+// The stored side of a custom model's fallback (`storedFallback(message)`):
+// the trace keeps no switch step, the message's prompts keep the reason.
+const STORED_FALLBACK = { to: "fallback", from: "My Claude", detail: "401: the API key was refused" };
+
+describe("AgentSteps after the stream, when the custom model failed", () => {
+  it("keeps the switch row and the reason in sight once the block folds", () => {
+    const html = renderToStaticMarkup(
+      <AgentSteps trace={enrichedTrace("ok")} fallback={STORED_FALLBACK} live={false} answerStarted />,
+    );
+    expect(blockState(html)).toBe("closed");
+    expect(html).toContain('data-kind="fallback" data-status="done" data-model-from="My Claude" data-model-to="fallback"');
+    expect(html).toContain("Switched to fallback: model error");
+    expect(html).toContain("401: the API key was refused");
+  });
+
+  it("shows the switch on a turn whose trace has no step rows", () => {
+    const trace = [
+      { node: "model", role: "assistant", content: "Hello.", started_at_s: 0, latency_s: 0.8 },
+    ] as unknown as AgenticTraceStep[];
+    const html = renderToStaticMarkup(
+      <AgentSteps trace={trace} fallback={STORED_FALLBACK} live={false} answerStarted />,
+    );
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).toContain("401: the API key was refused");
+  });
+
+  it("ignores the stored fallback while streaming, so the trace row is not doubled", () => {
+    // A live turn whose trace already has step rows: the stored fallback
+    // belongs to the message once it is read back, never to the stream.
+    const html = renderToStaticMarkup(
+      <AgentSteps trace={enrichedTrace("ok")} fallback={STORED_FALLBACK} live answerStarted={false} />,
+    );
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).not.toContain('data-kind="fallback"');
+    expect(html).not.toContain("401: the API key was refused");
+  });
+});
 
 const rowStates = (html: string) =>
   [...html.matchAll(/<li[^>]*data-testid="agent-step"[^>]*>/g)].map((m) => ({

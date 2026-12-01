@@ -280,7 +280,7 @@ test.describe("theme switch", () => {
           .first(),
       );
     } else {
-      const traceButton = chat.messages.last.getByTestId("message-trace-button");
+      const traceButton = chat.messages.traceButton;
       await expect(traceButton, "the answer has neither a link nor a trace").toBeVisible();
       await traceButton.click();
       await readable(

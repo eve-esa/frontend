@@ -52,6 +52,8 @@ import {
   type AgentStepRow,
   type AgentStepStatus,
   type AgentStepsView,
+  type StoredFallback,
+  turnTotalS,
 } from "@/utilities/agentSteps";
 import { truncateForDisplay } from "@/utilities/agentTrace";
 import {
@@ -753,6 +755,11 @@ const ModelSwitchRow = ({ row }: { row: AgentStepRow }) => (
       <FontAwesomeIcon icon={faRightLeft} aria-hidden className="size-3" />
     </span>
     <span>{row.title}</span>
+    {row.preview && (
+      <span data-testid="agent-step-fallback-detail" className="block text-danger-300 [overflow-wrap:anywhere]">
+        {row.preview}
+      </span>
+    )}
   </li>
 );
 
@@ -1000,6 +1007,9 @@ type AgentStepsProps = {
   startedAt?: number | null;
   /** Seconds the turn took as the backend stored them (`turnTimeS`), setup included. */
   workS?: number | null;
+  /** The fallback the stored message records (`storedFallback`): keeps the
+   * switch row and the failed model's reason once the stream has ended. */
+  fallback?: StoredFallback | null;
   /** The message's conversation, where an offloaded tool result is read from. */
   conversationId?: string | null;
 };
@@ -1066,6 +1076,7 @@ const AgentStepsBlock = ({
   startedAt = null,
   workS = null,
   conversationId = null,
+  fallback = null,
 }: AgentStepsProps) => {
   // The run starts at the send when the caller knows it (a remount mid-turn
   // keeps the real time), else now.
@@ -1100,10 +1111,16 @@ const AgentStepsBlock = ({
   const runS = run.start !== null && run.end !== null ? (run.end - run.start) / 1000 : null;
 
   const view = useMemo(() => {
+    // The stored fallback is for the message once it is read back: live,
+    // and until the stored trace arrives, the stream's own switch row
+    // carries the reason.
+    const stored = live ? null : fallback;
     const fromTrace = buildStepsFromTrace(trace, { stopped });
-    if (hasRows(fromTrace)) return fromTrace;
-    return buildStepsFromActivity(activity, { stopped, totalS: runS });
-  }, [trace, activity, stopped, runS]);
+    if (hasRows(fromTrace)) return stored ? buildStepsFromTrace(trace, { stopped, fallback: stored }) : fromTrace;
+    const fromActivity = buildStepsFromActivity(activity, { stopped, totalS: runS });
+    if (hasRows(fromActivity) || !stored) return fromActivity;
+    return buildStepsFromTrace(trace, { stopped, fallback: stored });
+  }, [trace, activity, stopped, runS, live, fallback]);
 
   // Open while the agent works, folded to its header once the work ends (the
   // first answer token, a Stop, a failure or the end of the stream) and on a
@@ -1120,8 +1137,8 @@ const AgentStepsBlock = ({
   // (MCP loading, sandbox start): the turn took at least as long as the
   // backend's stored turn time and the wall clock from the send. After a
   // reload only the first two exist.
-  const timed = [view.totalS, stopped ? null : workS, runS].filter((n): n is number => n !== null);
-  const totalS = timed.length > 0 ? Math.max(...timed) : null;
+  const storedTotalS = turnTotalS(view.totalS, workS, stopped);
+  const totalS = runS === null ? storedTotalS : Math.max(storedTotalS ?? 0, runS);
   const context = useMemo<BlockContext>(
     () => ({ catalog: collections, modelLabel, conversationId }),
     [collections, modelLabel, conversationId],
@@ -1131,8 +1148,13 @@ const AgentStepsBlock = ({
   // first answer token (autoOpen above).
   const working = live && !stopped;
   // A folded group of calls with a failed call stays in sight too.
+  // A switch away from a model that failed with a reason stays in sight
+  // too: it is why the answer comes from another model.
   const failedRows = view.rows.filter(
-    (row) => row.status === "error" || (row.kind === "group" && row.children.some((c) => c.status === "error")),
+    (row) =>
+      row.status === "error" ||
+      (row.kind === "group" && row.children.some((c) => c.status === "error")) ||
+      (row.kind === "model_switch" && Boolean(row.preview)),
   );
   if (!hasRows(view) && !(agentic && working)) return null;
 

@@ -703,12 +703,14 @@ describe("stream ended by a cancellation", () => {
 
 type StreamMutation = MutationOptions & {
   onMutate: (variables: Record<string, unknown>) => Promise<unknown>;
+  onError: (error: unknown, variables: Record<string, unknown>) => void;
 };
 
 type TempMessage = {
   output?: string;
   summarizing?: boolean;
   pre_answer_notices?: string[];
+  metadata?: { error?: { code?: string; limit_s?: number } };
 };
 
 // The optimistic row onMutate inserts. Summarizing only ever lives here.
@@ -738,7 +740,7 @@ const play = async (events: Record<string, unknown>[]) => {
   const result = await options
     .mutationFn(VARIABLES)
     .catch((error: unknown) => error);
-  return { result, temp: tempMessage() };
+  return { result, temp: tempMessage(), options };
 };
 
 describe("summarizing events", () => {
@@ -960,5 +962,72 @@ describe("storage quota notices", () => {
     });
     expect(notice).not.toBeNull();
     expect(message).toMatchObject({ output: "done" });
+  });
+});
+
+describe("a time limit after streamed text", () => {
+  it("keeps the partial answer and the deadline on the temp message when an error frame ends it", async () => {
+    const { result, temp } = await play([
+      { type: "token", content: "Sentinel-2 carries " },
+      { type: "error", code: "turn_deadline", message: "Generation did not finish within 30 seconds", limit_s: 30 },
+    ]);
+
+    expect(result).toMatchObject({
+      name: "GenerationError",
+      generationCode: "turn_deadline",
+      generationLimitS: 30,
+    });
+    expect(temp).toMatchObject({
+      output: "Sentinel-2 carries ",
+      metadata: { error: { code: "turn_deadline", limit_s: 30 } },
+    });
+  });
+
+  it("returns the limit a final frame carries with the answer", async () => {
+    const { result } = await play([
+      { type: "token", content: "Sentinel-2 carries " },
+      {
+        type: "final",
+        answer: "Sentinel-2 carries ",
+        latencies: {},
+        error: { code: "timeout", limit_s: 120 },
+      },
+    ]);
+
+    expect(result).toMatchObject({
+      output: "Sentinel-2 carries ",
+      metadata: { error: { code: "timeout", limit_s: 120 } },
+    });
+  });
+
+  it("keeps a final frame without an error free of one", async () => {
+    const { result } = await play([
+      { type: "token", content: "done" },
+      { type: "final", answer: "done", latencies: {} },
+    ]);
+
+    expect((result as { metadata?: { error?: unknown } }).metadata?.error).toBeUndefined();
+  });
+});
+
+describe("a time limit before any text", () => {
+  it("names the limit in the toast and records it on the temp message", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { result, temp, options } = await play([
+      { type: "error", code: "turn_deadline", message: "Generation did not finish within 30 seconds", limit_s: 30 },
+    ]);
+
+    expect(temp).toMatchObject({
+      output: "",
+      metadata: { error: { code: "turn_deadline", limit_s: 30 } },
+    });
+
+    options.onError(result, VARIABLES);
+
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining("stopped after 30 seconds"),
+    );
+    errorSpy.mockRestore();
   });
 });

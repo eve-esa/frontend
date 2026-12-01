@@ -15,9 +15,16 @@ type AgenticTraceProps = {
   trace: AgenticTraceStep[];
   // The user message this trace answered, shown above the steps.
   question?: string;
+  // The turn total the steps header shows (`messageTurnTotalS`), computed by the caller.
+  totalS?: number | null;
 };
 
-export const AgenticTrace = ({ onToggle, trace, question }: AgenticTraceProps) => {
+export const AgenticTrace = ({
+  onToggle,
+  trace,
+  question,
+  totalS = null,
+}: AgenticTraceProps) => {
   const view = useMemo(() => normalizeTrace(trace), [trace]);
   const timeline = useMemo(() => buildTimeline(view), [view]);
   const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(
@@ -61,10 +68,10 @@ export const AgenticTrace = ({ onToggle, trace, question }: AgenticTraceProps) =
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg 3xl:text-3xl text-natural-50">Agent trace</h2>
           <div className="flex items-center gap-3">
-            {view.totalS !== null && (
+            {totalS !== null && (
               <span className="text-xs text-natural-200 tabular-nums">
                 <span className="text-primary-300">Total </span>
-                {formatDuration(view.totalS)}
+                {formatDuration(totalS)}
               </span>
             )}
             <button

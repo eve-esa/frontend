@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { blankBuildTimeEnv } from "@/test-utils/runtimeConfigStub";
+import type { ModelListResponse } from "@/types";
+import type { ConfigKey } from "@/utilities/runtimeConfig";
+
+/**
+ * The model picker's last entry points users to where they add their own
+ * model: Settings, Models (or the custom models dialog with the Settings page
+ * off). It is never stored as the selected model.
+ */
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const mocks = vi.hoisted(() => ({
+  models: undefined as ModelListResponse | undefined,
+  dialogOpen: vi.fn(),
+}));
+
+vi.mock("@/services/axios", () => ({ default: {}, handleResponseError: vi.fn() }));
+vi.mock("@/services/streaming", () => ({ abortCurrentStream: vi.fn() }));
+vi.mock("@/services/stopConversation", () => ({ stopConversation: vi.fn() }));
+vi.mock("./CustomModelsDialog", () => ({
+  CustomModelsDialog: ({ isOpen }: { isOpen: boolean }) => {
+    if (isOpen) mocks.dialogOpen();
+    return null;
+  },
+}));
+vi.mock("@/hooks/useIsPhone", () => ({ useIsPhone: () => false }));
+vi.mock("@/components/onboarding/TourContext", () => ({
+  useTour: () => ({ isRunning: false, currentStep: 0, totalSteps: 0 }),
+}));
+vi.mock("./DynamicSidebarProvider", () => ({
+  useSidebar: () => ({ openDynamicSidebar: vi.fn() }),
+}));
+vi.mock("@/services/useUploadImage", () => ({
+  useUploadImage: () => ({ mutateAsync: vi.fn() }),
+}));
+vi.mock("@/services/useListModels", () => ({
+  useListModels: () => ({ data: mocks.models }),
+}));
+vi.mock("@/services/useTokenUsage", () => ({
+  useTokenUsage: () => ({ data: undefined }),
+}));
+
+const PLATFORM = [
+  { id: "eve-instruct", llm_type: "main", display_name: "EVE-Instruct" },
+  { id: "mistral-small-latest", llm_type: "fallback", display_name: "Mistral Small" },
+];
+const CUSTOM = [{ id: "cm1", display_name: "claude-opus" }];
+
+beforeAll(() => {
+  // Radix Select reads these on open; jsdom has none of them.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+});
+
+afterEach(() => {
+  cleanup();
+  delete (window as unknown as { __EVE_CONFIG__?: unknown }).__EVE_CONFIG__;
+  mocks.dialogOpen.mockClear();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+const mount = async (
+  flags: Partial<Record<ConfigKey, string>>,
+  custom: { id: string; display_name: string }[] = [],
+) => {
+  blankBuildTimeEnv();
+  (window as unknown as { __EVE_CONFIG__: unknown }).__EVE_CONFIG__ = flags;
+  mocks.models = { platform: PLATFORM, custom } as unknown as ModelListResponse;
+  const setItem = vi.fn();
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem, removeItem: vi.fn() });
+  const { MessageInput } = await import("./MessageInput");
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<MessageInput variant="secondary" isLoading={false} />} />
+          <Route path="/settings/:section" element={<p data-testid="settings-page" />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { setItem };
+};
+
+const openPicker = () => {
+  fireEvent.keyDown(screen.getByTestId("composer-model-picker"), { key: "Enter" });
+  return screen.getByTestId("composer-model-picker-menu");
+};
+
+const choose = (testId: string) => {
+  const item = screen.getByTestId(testId);
+  fireEvent.keyDown(item, { key: "Enter" });
+};
+
+describe("the model picker's way to add your own model", () => {
+  it("offers to add one when the user has none", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" });
+    const menu = openPicker();
+
+    const entry = screen.getByTestId("composer-model-picker-manage");
+    expect(entry.textContent).toBe("Add your own model");
+    // The last entry, after the models.
+    const items = [...menu.querySelectorAll('[role="option"]')].map((el) => el.textContent);
+    expect(items).toEqual(["EVE-Instruct", "Mistral Small", "Add your own model"]);
+  });
+
+  it("offers to manage them once the user has one", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" }, CUSTOM);
+    openPicker();
+
+    expect(screen.getByTestId("composer-model-picker-manage").textContent).toBe("Manage your models");
+  });
+
+  it("opens Settings, Models and keeps the selected model", async () => {
+    const { setItem } = await mount({ FEATURE_SETTINGS_PAGE: "true" });
+    openPicker();
+    choose("composer-model-picker-manage");
+
+    expect(await screen.findByTestId("settings-page")).toBeTruthy();
+    expect(setItem).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("manage-models"));
+  });
+
+  it("opens the custom models dialog with the Settings page off", async () => {
+    const { setItem } = await mount({ FEATURE_SETTINGS_PAGE: "false" });
+    openPicker();
+    choose("composer-model-picker-manage");
+
+    expect(mocks.dialogOpen).toHaveBeenCalled();
+    expect(screen.queryByTestId("settings-page")).toBeNull();
+    expect(setItem).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("manage-models"));
+    expect(screen.getByTestId("composer-model-picker").textContent).not.toContain("Add your own model");
+  });
+
+  it("is not there with custom models off", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true", FEATURE_CUSTOM_MODELS: "false" });
+    openPicker();
+
+    expect(screen.queryByTestId("composer-model-picker-manage")).toBeNull();
+  });
+});

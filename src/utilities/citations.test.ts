@@ -112,6 +112,31 @@ describe("normalizeCitations", () => {
   it("keeps retrieved sources that carry an id and a title", () => {
     expect(normalizeRetrieved([{ id: "a", title: "T", provider: "p", provider_label: "P" }, { id: "b" }])).toHaveLength(1);
   });
+
+  // The backend sends "slug": null for the user's own files ("My collections",
+  // "This conversation"); dropping them hid the cited file and left a bare [1].
+  const ownFile = (extra: Record<string, unknown> = {}) => ({
+    ...cite(1, [3], { provider: "my-collections", provider_label: "My collections", kind: "user_file", visibility: "private" }),
+    slug: null,
+    ...extra,
+  });
+
+  it("keeps a cited own file whose slug is null, and reads the null as absent", () => {
+    const out = normalizeCitations([ownFile()]);
+    expect(out.map((c) => c.n)).toEqual([1]);
+    expect(out[0]).not.toHaveProperty("slug");
+    expect(groupCitedSources(out).map((g) => g.key)).toEqual(["own"]);
+  });
+
+  it("keeps a retrieved own file whose slug is null", () => {
+    const retrieved = ownFile({ provider: "conversation", provider_label: "This conversation", n: undefined, at: undefined });
+    expect(normalizeRetrieved([retrieved]).map((s) => s.id)).toEqual(["src_1"]);
+  });
+
+  it("still drops a source whose slug is neither text nor null", () => {
+    expect(normalizeCitations([ownFile({ slug: 42 })])).toEqual([]);
+    expect(normalizeRetrieved([{ id: "a", title: "T", slug: { x: 1 } }])).toEqual([]);
+  });
 });
 
 describe("hasInlineCitations", () => {

@@ -78,6 +78,8 @@ export type ToolActivityEntry = {
   modelFrom?: string;
   modelTo?: string;
   fallbackReason?: string;
+  /** Why the model failed, in the provider's words (`model_fallback.detail`). */
+  fallbackDetail?: string;
   tier?: string;
   durationMs?: number;
   attempt?: number;
@@ -201,6 +203,8 @@ export type MessageType = {
       custom_model_name?: string | null;
       agentic_llm_resolved?: string | null;
       used_fallback_llm?: boolean | null;
+      /** Why the chosen model failed when the fallback answered. */
+      fallback_reason?: string | null;
     };
     // The platform endpoint that answered (llm_type, e.g. "eve_jsc").
     endpoint?: {
@@ -216,9 +220,11 @@ export type MessageType = {
     // frontend's signal that empty output means failure, not an empty answer.
     // Unknown codes must be treated as upstream_error.
     error?: {
-      code?: "timeout" | "upstream_error" | "empty_answer" | string;
+      code?: "timeout" | "turn_deadline" | "upstream_error" | "empty_answer" | string;
       type?: string;
       message?: string;
+      // The limit that was hit, in seconds, when the backend knows it.
+      limit_s?: number;
     };
   };
 };
