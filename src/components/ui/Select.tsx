@@ -129,6 +129,19 @@ function SelectItem({
   );
 }
 
+function SelectSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Separator>) {
+  return (
+    <SelectPrimitive.Separator
+      data-slot="select-separator"
+      className={cn("pointer-events-none -mx-1 my-1 h-px bg-control/60", className)}
+      {...props}
+    />
+  );
+}
+
 function SelectScrollUpButton({
   className,
   ...props
@@ -172,6 +185,7 @@ export {
   SelectItem,
   SelectScrollDownButton,
   SelectScrollUpButton,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 };
