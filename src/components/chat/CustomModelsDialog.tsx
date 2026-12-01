@@ -24,12 +24,18 @@ export const CustomModelsDialog = ({
 }: CustomModelsDialogProps) => {
   const { data: models } = useListModels();
   const [pendingDelete, setPendingDelete] = useState<CustomModel | null>(null);
-  // After a delete the row and its trigger are gone: focus goes to the name
+  // After a delete the row and its trigger are gone: focus goes to the first
   // field instead of falling back to the dialog container.
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLButtonElement>(null);
 
   const modelForm = useCustomModelForm({ providers: models?.providers ?? [] });
-  const { editing, isPending, isSelectOpen, reset: resetForm } = modelForm;
+  const {
+    editing,
+    isPending,
+    canSubmit,
+    isSelectOpen,
+    reset: resetForm,
+  } = modelForm;
 
   return (
     <Dialog
@@ -67,7 +73,7 @@ export const CustomModelsDialog = ({
                   <div className="min-w-0">
                     <p className="font-medium">{model.display_name}</p>
                     <p className="text-sm text-natural-400 truncate">
-                      {model.provider_display_name}: {model.model_display_name}
+                      {model.provider_display_name}, {model.model_name}
                     </p>
                   </div>
                   <div className="flex gap-2 shrink-0">
@@ -111,7 +117,7 @@ export const CustomModelsDialog = ({
                   Cancel edit
                 </Button>
               ) : null}
-              <Button type="submit" disabled={isPending}>
+              <Button type="submit" disabled={isPending || !canSubmit}>
                 {editing ? "Save changes" : "Add model"}
               </Button>
             </div>

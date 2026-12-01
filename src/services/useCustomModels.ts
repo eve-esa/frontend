@@ -2,22 +2,55 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "./axios";
 import { MUTATION_KEYS, QUERY_KEYS } from "./keys";
-import type { ApiError, CustomModel } from "@/types";
+import type { ApiError, AvailableModelsResponse, CustomModel } from "@/types";
+import {
+  apiErrorCode,
+  CUSTOM_MODEL_EXISTS_COPY,
+} from "@/utilities/customModelForm";
 import { handleApiError } from "@/utilities/helpers";
 
 export type CreateCustomModelInput = {
-  display_name: string;
   provider_id: string;
-  catalog_model_id: string;
   api_key: string;
+  model_name: string;
 };
 
 export type UpdateCustomModelInput = {
   id: string;
-  display_name?: string;
-  catalog_model_id?: string;
+  model_name?: string;
   api_key?: string;
 };
+
+export type AvailableModelsInput = {
+  provider_id: string;
+  api_key: string;
+};
+
+const listAvailableModels = async (
+  payload: AvailableModelsInput,
+): Promise<AvailableModelsResponse> => {
+  const { data } = await api.post<AvailableModelsResponse>(
+    "/users/custom-models/available",
+    payload,
+  );
+  return data;
+};
+
+/** The error text of a failed custom model request: the duplicate has its own copy. */
+export const customModelErrorMessage = (error: ApiError): string =>
+  apiErrorCode(error) === "custom_model_exists"
+    ? CUSTOM_MODEL_EXISTS_COPY
+    : handleApiError(error);
+
+/**
+ * The models a provider lists for a key. The key goes in the body of this one call and is never
+ * stored: a failed call (502) leaves the form on the catalogue list.
+ */
+export const useAvailableCustomModels = () =>
+  useMutation<AvailableModelsResponse, ApiError, AvailableModelsInput>({
+    mutationKey: [MUTATION_KEYS.customModels, "available"],
+    mutationFn: listAvailableModels,
+  });
 
 const createCustomModel = async (
   payload: CreateCustomModelInput,
@@ -52,7 +85,7 @@ export const useCreateCustomModel = (onSuccess?: () => void) => {
       onSuccess?.();
     },
     onError: (error: ApiError) => {
-      toast.error(handleApiError(error));
+      toast.error(customModelErrorMessage(error));
     },
   });
 };
@@ -68,7 +101,7 @@ export const useUpdateCustomModel = (onSuccess?: () => void) => {
       onSuccess?.();
     },
     onError: (error: ApiError) => {
-      toast.error(handleApiError(error));
+      toast.error(customModelErrorMessage(error));
     },
   });
 };

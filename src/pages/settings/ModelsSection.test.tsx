@@ -24,6 +24,7 @@ vi.mock("@/services/useListModels", () => ({
   useListModels: () => ({ data: listed, isLoading: false }),
 }));
 vi.mock("@/services/useCustomModels", () => ({
+  useAvailableCustomModels: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
   useCreateCustomModel: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateCustomModel: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteCustomModel: () => ({ mutate: deleteMutate, isPending: false }),
@@ -36,7 +37,7 @@ beforeEach(() => {
       {
         id: "openai",
         display_name: "OpenAI",
-        models: [{ id: "gpt", display_name: "GPT" }],
+        models: [{ id: "gpt", display_name: "GPT", model_name: "gpt" }],
       },
     ],
     custom: [model("cm-1", "My GPT"), model("cm-2", "Work GPT")],
@@ -51,6 +52,13 @@ describe("ModelsSection", () => {
     expect(screen.getByTestId("settings-models-row-cm-2").textContent).toContain("Work GPT");
     expect(screen.getByTestId("settings-models-edit-cm-1")).toBeTruthy();
     expect(screen.getByTestId("settings-models-delete-cm-2")).toBeTruthy();
+  });
+
+  it("shows the provider and the model id under the name, with a comma", () => {
+    render(<ModelsSection />);
+    const row = screen.getByTestId("settings-models-row-cm-1");
+    expect(row.textContent).toContain("OpenAI, gpt");
+    expect(row.textContent).not.toMatch(/[\u00b7\u2014]/);
   });
 
   it("shows the empty state with the Add button", () => {
@@ -75,12 +83,14 @@ describe("ModelsSection", () => {
     expect(screen.queryByTestId("settings-models-dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("settings-models-add"));
     expect(screen.getByTestId("settings-models-dialog").textContent).toContain("Add model");
-    expect((screen.getByTestId("settings-models-name") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByTestId("settings-models-name")).toBeNull();
+    expect((screen.getByTestId("settings-models-api-key") as HTMLInputElement).value).toBe("");
     fireEvent.click(screen.getByTestId("settings-models-cancel"));
     expect(screen.queryByTestId("settings-models-dialog")).toBeNull();
 
     fireEvent.click(screen.getByTestId("settings-models-edit-cm-2"));
     expect(screen.getByTestId("settings-models-dialog").textContent).toContain("Edit model");
-    expect((screen.getByTestId("settings-models-name") as HTMLInputElement).value).toBe("Work GPT");
+    expect(screen.queryByTestId("settings-models-name")).toBeNull();
+    expect(screen.getByTestId("settings-models-catalog").textContent).toContain("GPT");
   });
 });

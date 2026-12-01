@@ -101,18 +101,31 @@ test.describe("settings page @dev", () => {
     await test.step("models: add one, read it back, delete it, read back that it is gone", async () => {
       if (!(await settings.offers("models"))) return;
       await settings.openSection("models");
-      const name = `e2e-settings-${Date.now()}`;
-      const findModel = async (): Promise<CustomModelRow | undefined> => {
+      // The name comes from the backend now: the new row is the one that was not listed before.
+      const listCustom = async (): Promise<CustomModelRow[]> => {
         const list = await api.get<ModelList>("/models");
         expect(list.status).toBe(200);
-        return list.body.custom.find((model) => model.display_name === name);
+        return list.body.custom;
       };
+      const before = new Set((await listCustom()).map((model) => model.id));
+      const findModel = async (): Promise<CustomModelRow | undefined> =>
+        (await listCustom()).find((model) => !before.has(model.id));
       try {
         await page.getByTestId("settings-models-add").click();
         await expect(page.getByTestId("settings-models-dialog")).toBeVisible();
-        await page.getByTestId("settings-models-name").fill(name);
-        // The backend does not check the key at create: a fake one is stored. Never printed.
+        await expect(page.getByTestId("settings-models-name")).toHaveCount(0);
+        // The provider refuses a fake key, so the form lists the catalogue instead and shows the
+        // reason under the key. The key is never printed.
+        const listed = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            /\/users\/custom-models\/available$/.test(new URL(response.url()).pathname),
+        );
         await page.getByTestId("settings-models-api-key").fill(`e2e-fake-${Date.now()}`);
+        await page.getByTestId("settings-models-api-key").blur();
+        expect((await listed).status()).toBe(502);
+        await expect(page.getByTestId("settings-models-key-error")).toBeVisible();
+        await expect(page.getByTestId("settings-models-save")).toBeEnabled();
         const created = page.waitForResponse(
           (response) =>
             response.request().method() === "POST" &&
@@ -123,7 +136,10 @@ test.describe("settings page @dev", () => {
         await expect(page.getByTestId("settings-models-dialog")).toBeHidden();
 
         await expect.poll(async () => (await findModel())?.has_api_key, READ_BACK).toBe(true);
-        const id = (await findModel())?.id as string;
+        const added = (await findModel()) as CustomModelRow;
+        const id = added.id;
+        const name = added.display_name;
+        expect(name.length).toBeGreaterThan(0);
         const row = page.getByTestId(`settings-models-row-${id}`);
         await expect(row).toContainText(name);
 
