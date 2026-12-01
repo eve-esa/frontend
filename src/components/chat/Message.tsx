@@ -106,6 +106,11 @@ export const Message = ({
     !isStreamingTarget && !message.stopped && message.output
       ? partialAnswerNotice(message.metadata?.error)
       : null;
+  // Announced only when this turn streamed here: a cut turn read back with
+  // the conversation is history, and a live region per old turn would make
+  // a screen reader read every one of them at load.
+  const [streamedHere, setStreamedHere] = useState(isStreamingTarget);
+  if (isStreamingTarget && !streamedHere) setStreamedHere(true);
 
   // Live tool activity of the active streaming target. FEATURE_AGENT_STEPS
   // on: it drives the agent steps block, which reads the stored trace once
@@ -478,7 +483,7 @@ export const Message = ({
               {incompleteNotice && (
                 <p
                   data-testid="message-incomplete"
-                  role="status"
+                  role={streamedHere ? "status" : undefined}
                   className="mt-2 text-sm text-danger-400"
                 >
                   {incompleteNotice}
