@@ -138,7 +138,10 @@ function SelectItem({
       data-slot="select-item"
       className={cn(
         "focus:bg-primary-500 [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 *:[span]:last:text-md",
-        description ? "flex-col items-start gap-0" : null,
+        // With a description the text span is no longer the last child, so it
+        // loses the rule above that sets the item text size. Radix drops a
+        // className on ItemText, so target its span (the one with an id) here.
+        description ? "flex-col items-start gap-0 [&>span[id]]:text-md" : null,
         className
       )}
       {...props}
@@ -148,13 +151,7 @@ function SelectItem({
           <FontAwesomeIcon icon={faCheck} className="size-4" />
         </SelectPrimitive.ItemIndicator>
       </span>
-      {/* With a description the text span is no longer the last child, so it
-          loses the rule above that sets the item text size: set it here. */}
-      <SelectPrimitive.ItemText
-        className={description ? "text-md" : undefined}
-      >
-        {children}
-      </SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
       {description ? (
         <div
           data-slot="select-item-description"

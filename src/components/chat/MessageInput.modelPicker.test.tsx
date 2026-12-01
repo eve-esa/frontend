@@ -171,6 +171,9 @@ describe("the model picker groups", () => {
     const description = item.querySelector('[data-slot="select-item-description"]');
     expect(item.textContent).toContain("Claude Opus 4");
     expect(description?.textContent).toBe("claude-opus-4-1");
+    // The first line keeps the built-in item text size.
+    expect(item.className).toContain("[&>span[id]]:text-md");
+    expect(screen.getByTestId("composer-model-picker-manage").className).not.toContain("[&>span[id]]:text-md");
     // Built-in models stay in their own group.
     expect(screen.getByTestId("composer-model-picker-group-eve").textContent).not.toContain("Claude Opus 4");
     // The entry is still the last option.
