@@ -50,7 +50,7 @@ const PLATFORM = [
   { id: "eve-instruct", llm_type: "main", display_name: "EVE-Instruct" },
   { id: "mistral-small-latest", llm_type: "fallback", display_name: "Mistral Small" },
 ];
-const CUSTOM = [{ id: "cm1", display_name: "claude-opus" }];
+const CUSTOM = [{ id: "cm1", display_name: "Claude Opus 4", model_name: "claude-opus-4-1" }];
 
 beforeAll(() => {
   // Radix Select reads these on open; jsdom has none of them.
@@ -70,7 +70,7 @@ afterEach(() => {
 
 const mount = async (
   flags: Partial<Record<ConfigKey, string>>,
-  custom: { id: string; display_name: string }[] = [],
+  custom: { id: string; display_name: string; model_name: string }[] = [],
 ) => {
   blankBuildTimeEnv();
   (window as unknown as { __EVE_CONFIG__: unknown }).__EVE_CONFIG__ = flags;
@@ -145,5 +145,57 @@ describe("the model picker's way to add your own model", () => {
     openPicker();
 
     expect(screen.queryByTestId("composer-model-picker-manage")).toBeNull();
+  });
+});
+
+describe("the model picker groups", () => {
+  it("labels the built-in models and hides the custom group without custom models", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" });
+    openPicker();
+
+    const eve = screen.getByTestId("composer-model-picker-group-eve");
+    expect(eve.getAttribute("role")).toBe("group");
+    expect(eve.textContent).toContain("EVE models");
+    expect(eve.textContent).toContain("EVE-Instruct");
+    expect(screen.queryByTestId("composer-model-picker-group-custom")).toBeNull();
+  });
+
+  it("lists custom models under Your API keys with the model name on a second line", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" }, CUSTOM);
+    const menu = openPicker();
+
+    const custom = screen.getByTestId("composer-model-picker-group-custom");
+    expect(custom.getAttribute("role")).toBe("group");
+    expect(custom.textContent).toContain("Your API keys");
+    const item = custom.querySelector('[role="option"]') as HTMLElement;
+    const description = item.querySelector('[data-slot="select-item-description"]');
+    expect(item.textContent).toContain("Claude Opus 4");
+    expect(description?.textContent).toBe("claude-opus-4-1");
+    // The line is the option's accessible description, not only visible text.
+    expect(description?.id).toBeTruthy();
+    expect(item.getAttribute("aria-describedby")).toBe(description?.id);
+    // The first line is Radix's ItemText span: it must carry an id for the size class below.
+    expect(item.querySelector("span[id]")).not.toBeNull();
+    // The first line keeps the built-in item text size.
+    expect(item.className).toContain("[&>span[id]]:text-md");
+    expect(screen.getByTestId("composer-model-picker-manage").className).not.toContain("[&>span[id]]:text-md");
+    // Built-in models stay in their own group.
+    expect(screen.getByTestId("composer-model-picker-group-eve").textContent).not.toContain("Claude Opus 4");
+    // The entry is still the last option.
+    const options = [...menu.querySelectorAll('[role="option"]')];
+    expect(options[options.length - 1]).toBe(screen.getByTestId("composer-model-picker-manage"));
+  });
+
+  it("shows only the model name in the trigger for a custom model", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" }, CUSTOM);
+    openPicker();
+    const option = screen
+      .getByTestId("composer-model-picker-group-custom")
+      .querySelector('[role="option"]') as HTMLElement;
+    fireEvent.keyDown(option, { key: "Enter" });
+
+    const trigger = screen.getByTestId("composer-model-picker");
+    expect(trigger.textContent).toContain("Claude Opus 4");
+    expect(trigger.textContent).not.toContain("claude-opus-4-1");
   });
 });
