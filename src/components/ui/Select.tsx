@@ -23,6 +23,24 @@ function SelectGroup({
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
+// Group heading. Secondary text in both themes: natural-200 is the dark
+// secondary tone and Deep Space -1 (#335E6F) in light, so no hex here.
+function SelectLabel({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      data-slot="select-label"
+      className={cn(
+        "px-2 py-1.5 text-xs font-semibold text-natural-200",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 function SelectValue({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Value>) {
@@ -108,13 +126,19 @@ function SelectContent({
 function SelectItem({
   className,
   children,
+  description,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+  // A second, muted line. It sits outside ItemText on purpose, so the
+  // trigger keeps showing the one-line label of the selected item.
+  description?: React.ReactNode;
+}) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
         "focus:bg-primary-500 [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 *:[span]:last:text-md",
+        description ? "flex-col items-start gap-0" : null,
         className
       )}
       {...props}
@@ -125,6 +149,14 @@ function SelectItem({
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {description ? (
+        <div
+          data-slot="select-item-description"
+          className="max-w-full truncate text-xs text-natural-200"
+        >
+          {description}
+        </div>
+      ) : null}
     </SelectPrimitive.Item>
   );
 }
@@ -183,6 +215,7 @@ export {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectScrollDownButton,
   SelectScrollUpButton,
   SelectSeparator,

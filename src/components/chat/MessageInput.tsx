@@ -27,7 +27,9 @@ import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectSeparator,
   SelectTrigger,
   SelectValue,
@@ -843,30 +845,38 @@ export const MessageInput = ({
                           data-testid="composer-model-picker-menu"
                           className="bg-primary-900 border-control/60"
                         >
-                          {models?.platform.map((model) => (
-                            <SelectItem
-                              key={model.id}
-                              value={modelSelectionToValue({
-                                type: "platform",
-                                id: model.id,
-                              })}
-                            >
-                              {model.display_name}
-                            </SelectItem>
-                          ))}
+                          <SelectGroup data-testid="composer-model-picker-group-eve">
+                            <SelectLabel>EVE models</SelectLabel>
+                            {models?.platform.map((model) => (
+                              <SelectItem
+                                key={model.id}
+                                value={modelSelectionToValue({
+                                  type: "platform",
+                                  id: model.id,
+                                })}
+                              >
+                                {model.display_name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
                           {(models?.custom?.length ?? 0) > 0 ? (
                             <>
-                              {models?.custom.map((model) => (
-                                <SelectItem
-                                  key={model.id}
-                                  value={modelSelectionToValue({
-                                    type: "custom",
-                                    id: model.id,
-                                  })}
-                                >
-                                  {model.display_name}
-                                </SelectItem>
-                              ))}
+                              <SelectSeparator />
+                              <SelectGroup data-testid="composer-model-picker-group-custom">
+                                <SelectLabel>Your API keys</SelectLabel>
+                                {models?.custom.map((model) => (
+                                  <SelectItem
+                                    key={model.id}
+                                    value={modelSelectionToValue({
+                                      type: "custom",
+                                      id: model.id,
+                                    })}
+                                    description={model.model_name}
+                                  >
+                                    {model.display_name}
+                                  </SelectItem>
+                                ))}
+                              </SelectGroup>
                             </>
                           ) : null}
                           {CUSTOM_MODELS_ENABLED && (
