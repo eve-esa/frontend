@@ -358,6 +358,7 @@ export const rowsFromActivity = (
         ...emptyRow(entry.id ?? `live-switch-${index}`),
         kind: "model_switch",
         title: switchTitle(entry.modelTo ?? "another model", entry.fallbackReason ?? null),
+        preview: entry.fallbackDetail ?? null,
         server: null,
         skillName: null,
         plan: null,
@@ -809,12 +810,89 @@ const stoppedTotalS = (rows: readonly AgentStepRow[], traceTotalS: number | null
   return total > 0 ? total : null;
 };
 
+/**
+ * A fallback the stored message records (`metadata.prompts`). The trace keeps
+ * no switch step, so without this the "Switched to" row and why the chosen
+ * model failed are gone once the stream ends.
+ */
+export type StoredFallback = {
+  to: string;
+  /** The label the user gave their custom model, when it was one. */
+  from: string | null;
+  /** Why it failed (`fallback_reason`); only stored for custom models. */
+  detail: string | null;
+};
+
+type FallbackSource = {
+  request_input?: { custom_model_id?: string | null } | null;
+  metadata?: {
+    prompts?: {
+      used_fallback_llm?: boolean | null;
+      fallback_reason?: string | null;
+      custom_model_display_name?: string | null;
+      custom_model_name?: string | null;
+    } | null;
+    endpoint?: { answered?: string | null } | null;
+  } | null;
+};
+
+export const storedFallback = (message: FallbackSource | null | undefined): StoredFallback | null => {
+  const prompts = message?.metadata?.prompts;
+  const custom = Boolean(message?.request_input?.custom_model_id);
+  const detail = custom ? prompts?.fallback_reason?.trim() || null : null;
+  if (prompts?.used_fallback_llm !== true && !detail) return null;
+  return {
+    to: message?.metadata?.endpoint?.answered || "fallback",
+    from: custom ? prompts?.custom_model_display_name || prompts?.custom_model_name || null : null,
+    detail,
+  };
+};
+
+/**
+ * The stored fallback on the trace rows: its reason under the trace's own
+ * switch row, or a switch row of its own when the trace has none. That row
+ * goes first: the trace does not say which call failed, and a custom model
+ * usually fails on its first (a refused key, model or parameter).
+ */
+export const withStoredFallback = (
+  rows: readonly AgentStepRow[],
+  fallback: StoredFallback | null | undefined,
+): AgentStepRow[] => {
+  if (!fallback) return [...rows];
+  const at = rows.findIndex((row) => row.kind === "model_switch");
+  if (at >= 0) {
+    const row = rows[at];
+    const next = [...rows];
+    next[at] = {
+      ...row,
+      preview: row.preview ?? fallback.detail,
+      modelFrom: row.modelFrom ?? fallback.from,
+    };
+    return next;
+  }
+  return [
+    {
+      ...emptyRow("stored-switch"),
+      kind: "model_switch",
+      title: switchTitle(fallback.to, "agent_error"),
+      preview: fallback.detail,
+      server: null,
+      skillName: null,
+      plan: null,
+      query: null,
+      modelFrom: fallback.from,
+      modelTo: fallback.to,
+    },
+    ...rows,
+  ];
+};
+
 export const buildStepsFromTrace = (
   trace: readonly unknown[] | null | undefined,
-  opts: { stopped?: boolean } = {},
+  opts: { stopped?: boolean; fallback?: StoredFallback | null } = {},
 ): AgentStepsView => {
   const view = normalizeTrace(trace);
-  const rows = rowsFromTrace(view.steps, opts);
+  const rows = withStoredFallback(rowsFromTrace(view.steps, opts), opts.fallback);
   return summarizeRows(
     foldRepeatedCalls(markFailedCommands(rows)),
     opts.stopped ? stoppedTotalS(rows, view.totalS) : view.totalS,
@@ -841,8 +919,9 @@ export const hasAgentStepRows = (
   activity: readonly ToolActivityEntry[] | null | undefined,
   trace: readonly unknown[] | null | undefined,
   stopped: boolean,
+  fallback: StoredFallback | null = null,
 ): boolean =>
-  buildStepsFromTrace(trace, { stopped }).rows.length > 0 ||
+  buildStepsFromTrace(trace, { stopped, fallback }).rows.length > 0 ||
   buildStepsFromActivity(activity, { stopped }).rows.length > 0;
 
 /** "32s", "1m 32s". */

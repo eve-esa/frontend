@@ -440,3 +440,116 @@ describe("MessageFooter hallucination result", () => {
     expect(html).toContain("Comparing the claims with the sources.");
   });
 });
+
+describe("MessageFooter answered by, after a custom model failed", () => {
+  const fellBack = (prompts: Record<string, unknown>, generated: string | null) =>
+    answer({
+      request_input: { custom_model_id: "6b0e4703a372958fa7ccc29d" },
+      metadata: {
+        generated_model_name: generated,
+        prompts: {
+          used_fallback_llm: true,
+          agentic_llm_resolved: "fallback",
+          custom_model_name: "claude-sonnet-5",
+          custom_model_display_name: "Claude",
+          ...prompts,
+        },
+      },
+    } as unknown as Partial<MessageType>);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("names the fallback model and says why the custom model failed", async () => {
+    const html = await render(
+      undefined,
+      fellBack({ fallback_reason: "400: `temperature` is deprecated for this model." }, "mistral-small-latest"),
+      { FEATURE_ANSWERED_BY: "true" },
+    );
+    const text = textOutsideTags(html);
+    expect(text).toContain("(mistral-small-latest)");
+    expect(text).not.toContain("(claude-sonnet-5)");
+    expect(text).toContain("Claude failed: 400: `temperature` is deprecated for this model.");
+  });
+
+  it("says why with Answered by off: staging runs with it off", async () => {
+    const html = await render(
+      undefined,
+      fellBack({ fallback_reason: "401: the API key was refused" }, "mistral-small-latest"),
+      { FEATURE_ANSWERED_BY: "false" },
+    );
+    const text = textOutsideTags(html);
+    expect(text).not.toContain("Answered by:");
+    expect(text).toContain("Claude failed: 401: the API key was refused");
+  });
+
+  it("leaves the reason to the agent steps block when that is on", async () => {
+    const html = await render(
+      undefined,
+      fellBack({ fallback_reason: "401: the API key was refused" }, "mistral-small-latest"),
+      { FEATURE_ANSWERED_BY: "true", FEATURE_AGENT_STEPS: "true" },
+    );
+    expect(html).not.toContain('data-testid="fallback-reason"');
+  });
+
+  it("says why on a turn the fallback did not finish (the reason is stored on a cut too)", async () => {
+    const html = await render(
+      undefined,
+      fellBack({ used_fallback_llm: undefined, fallback_reason: "404: the model was not found" }, null),
+    );
+    expect(textOutsideTags(html)).toContain("Claude failed: 404: the model was not found");
+  });
+
+  it("never brackets the failed custom model, even on a message stored without the fallback's name", async () => {
+    const html = await render(undefined, fellBack({}, null), { FEATURE_ANSWERED_BY: "true" });
+    const text = textOutsideTags(html);
+    expect(text).toContain("Answered by:");
+    expect(text).not.toContain("claude-sonnet-5");
+  });
+
+  it("brackets the custom model when it answered itself", async () => {
+    const html = await render(
+      undefined,
+      answer({
+        request_input: { custom_model_id: "6b0e4703a372958fa7ccc29d" },
+        metadata: {
+          generated_model_name: null,
+          prompts: {
+            used_fallback_llm: false,
+            custom_model_name: "claude-sonnet-5",
+            custom_model_display_name: "Claude",
+          },
+        },
+      } as unknown as Partial<MessageType>),
+      { FEATURE_ANSWERED_BY: "true" },
+    );
+    expect(textOutsideTags(html)).toContain("Answered by: Claude (claude-sonnet-5)");
+  });
+});
+
+describe("fallbackReasonText", () => {
+  const msg = (prompts: Record<string, unknown>, customModelId: string | null = "cm1") =>
+    ({ request_input: { custom_model_id: customModelId }, metadata: { prompts } }) as unknown as MessageType;
+
+  it("names the custom model by its label, then its id, else says the selected model", async () => {
+    const { fallbackReasonText } = await import("./MessageFooter");
+    expect(
+      fallbackReasonText(
+        msg({ custom_model_display_name: "My GPT", custom_model_name: "gpt-5.5", fallback_reason: "401: bad key" }),
+      ),
+    ).toBe("My GPT failed: 401: bad key");
+    expect(fallbackReasonText(msg({ custom_model_name: "gpt-5.5", fallback_reason: "401: bad key" }))).toBe(
+      "gpt-5.5 failed: 401: bad key",
+    );
+    expect(fallbackReasonText(msg({ fallback_reason: "boom" }))).toBe("The selected model failed: boom");
+  });
+
+  it("is null without a reason or on a platform turn", async () => {
+    const { fallbackReasonText } = await import("./MessageFooter");
+    expect(fallbackReasonText(msg({ custom_model_name: "gpt-5.5", fallback_reason: "  " }))).toBeNull();
+    expect(fallbackReasonText(msg({}))).toBeNull();
+    expect(fallbackReasonText(msg({ fallback_reason: "429: Blablador says slow down" }, null))).toBeNull();
+  });
+});

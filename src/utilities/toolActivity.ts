@@ -197,6 +197,8 @@ export function applyModelFallback(
   if (from) entry.modelFrom = from;
   const reason = asString(evt.reason);
   if (reason) entry.fallbackReason = reason;
+  const detail = asString(evt.detail);
+  if (detail) entry.fallbackDetail = detail;
   return [...entries, entry];
 }
 

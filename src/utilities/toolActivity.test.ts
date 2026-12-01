@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyModelFallback,
   applyReasoning,
   applyToolCall,
   applyToolResult,
@@ -166,5 +167,28 @@ describe("applyReasoning", () => {
     const withCall = applyToolCall(thinking, { type: "tool_call", tool: "search" }, [], 2_000);
     expect(withCall[0]).toMatchObject({ kind: "reasoning", state: "done", endedAtMs: 2_000 });
     expect(withCall[1]).toMatchObject({ tool: "search", state: "running" });
+  });
+});
+
+describe("applyModelFallback", () => {
+  it("keeps the provider's reason for the switch", () => {
+    const [entry] = applyModelFallback([], {
+      type: "model_fallback",
+      from: null,
+      to: "fallback",
+      reason: "agent_error",
+      detail: "400: `temperature` is deprecated for this model.",
+    });
+    expect(entry).toMatchObject({
+      kind: "model_fallback",
+      modelTo: "fallback",
+      fallbackReason: "agent_error",
+      fallbackDetail: "400: `temperature` is deprecated for this model.",
+    });
+  });
+
+  it("has no detail when the frame carries none", () => {
+    const [entry] = applyModelFallback([], { to: "fallback", reason: "circuit_open" });
+    expect(entry.fallbackDetail).toBeUndefined();
   });
 });
