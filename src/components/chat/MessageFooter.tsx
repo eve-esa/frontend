@@ -43,6 +43,7 @@ import {
   hallucinationHeading,
 } from "@/utilities/buildHallucinationCopyText";
 import {
+  AGENT_STEPS_ENABLED,
   ANSWERED_BY_ENABLED,
   REPORT_BUG_ENABLED,
   SANDBOX_EXPLORER_ENABLED,
@@ -91,14 +92,17 @@ function getFallbackModelLabel(
 }
 
 /**
- * "claude-sonnet-5 failed: 400: `temperature` is deprecated…": why the chosen
- * model did not answer, when the fallback did. Null without a stored reason.
+ * "My Claude failed: 400: `temperature` is deprecated…": why the user's custom
+ * model did not answer, named by the label the user gave it, as "Answered by"
+ * names it. Null without a stored reason or when the turn did not use a custom
+ * model: a platform model's provider text is not for users.
  */
 export function fallbackReasonText(message: MessageType): string | null {
+  if (!message.request_input?.custom_model_id) return null;
   const prompts = message.metadata?.prompts;
   const reason = prompts?.fallback_reason?.trim();
   if (!reason) return null;
-  const failed = prompts?.custom_model_name || prompts?.custom_model_display_name || "The selected model";
+  const failed = prompts?.custom_model_display_name || prompts?.custom_model_name || "The selected model";
   return `${failed} failed: ${reason}`;
 }
 
@@ -461,7 +465,9 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
     ? getAnsweredByLabel(message, models)
     : undefined;
   const usedFallback = message.metadata?.prompts?.used_fallback_llm === true;
-  const failedModelNotice = usedFallback ? fallbackReasonText(message) : null;
+  // With FEATURE_AGENT_STEPS the switch row in the steps block says why the
+  // model failed; without it this line does, whatever FEATURE_ANSWERED_BY is.
+  const failedModelNotice = AGENT_STEPS_ENABLED ? null : fallbackReasonText(message);
 
   return (
     <div>
@@ -578,12 +584,12 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
                   !message?.metadata?.generated_model_name &&
                   !usedFallback &&
                   ` (${message.metadata.prompts.custom_model_name})`}
-                {failedModelNotice && (
-                  <span data-testid="fallback-reason" className="block text-danger-400">
-                    {failedModelNotice}
-                  </span>
-                )}
               </div>
+            )}
+            {failedModelNotice && (
+              <p data-testid="fallback-reason" className="text-sm text-danger-400 [overflow-wrap:anywhere]">
+                {failedModelNotice}
+              </p>
             )}
           </div>
         </div>

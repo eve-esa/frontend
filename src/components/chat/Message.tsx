@@ -36,7 +36,14 @@ import {
 } from "@/utilities/citations";
 import { CitationsProvider } from "./citations/CitationsContext";
 import { MessageSources } from "./citations/MessageSources";
-import { turnTimeS, hasAgentStepRows, sendTimeFromId, turnStartFromId, type CollectionCatalog } from "@/utilities/agentSteps";
+import {
+  turnTimeS,
+  hasAgentStepRows,
+  sendTimeFromId,
+  storedFallback,
+  turnStartFromId,
+  type CollectionCatalog,
+} from "@/utilities/agentSteps";
 import { answeredModelLabel } from "@/utilities/modelLabel";
 
 const NO_MARKERS: readonly MarkerInstance[] = [];
@@ -119,12 +126,18 @@ export const Message = ({
   // A stopped turn says "stopped" once: with the steps block on screen its
   // header does ("Stopped after 14s"), and the legacy line is kept for
   // screen readers only. Flag off, the line shows as before.
+  // The switch row and why the chosen model failed, once the message is
+  // read back: the stored trace keeps no switch step.
+  const fallback = useMemo(
+    () => storedFallback(message),
+    [message.request_input, message.metadata],
+  );
   const stepsShowStop = useMemo(
     () =>
       AGENT_STEPS_ENABLED &&
       Boolean(message.stopped) &&
-      hasAgentStepRows(message.tool_activity, message.trace, true),
-    [message.stopped, message.tool_activity, message.trace],
+      hasAgentStepRows(message.tool_activity, message.trace, true, fallback),
+    [message.stopped, message.tool_activity, message.trace, fallback],
   );
   const stoppedLineClass = stepsShowStop ? "sr-only" : undefined;
 
@@ -411,6 +424,7 @@ export const Message = ({
             <AgentSteps
               activity={toolActivity}
               trace={message.trace}
+              fallback={fallback}
               live={isStreamingTarget}
               answerStarted={Boolean(effectiveOutput)}
               stopped={Boolean(message.stopped)}
