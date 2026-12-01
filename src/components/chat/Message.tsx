@@ -484,7 +484,7 @@ export const Message = ({
                 <p
                   data-testid="message-incomplete"
                   role={streamedHere ? "status" : undefined}
-                  className="mt-2 text-sm text-danger-400"
+                  className="mt-2 text-sm text-danger-300"
                 >
                   {incompleteNotice}
                 </p>

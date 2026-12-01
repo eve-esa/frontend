@@ -703,6 +703,7 @@ describe("stream ended by a cancellation", () => {
 
 type StreamMutation = MutationOptions & {
   onMutate: (variables: Record<string, unknown>) => Promise<unknown>;
+  onError: (error: unknown, variables: Record<string, unknown>) => void;
 };
 
 type TempMessage = {
@@ -739,7 +740,7 @@ const play = async (events: Record<string, unknown>[]) => {
   const result = await options
     .mutationFn(VARIABLES)
     .catch((error: unknown) => error);
-  return { result, temp: tempMessage() };
+  return { result, temp: tempMessage(), options };
 };
 
 describe("summarizing events", () => {
@@ -1006,5 +1007,27 @@ describe("a time limit after streamed text", () => {
     ]);
 
     expect((result as { metadata?: { error?: unknown } }).metadata?.error).toBeUndefined();
+  });
+});
+
+describe("a time limit before any text", () => {
+  it("names the limit in the toast and records it on the temp message", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { result, temp, options } = await play([
+      { type: "error", code: "turn_deadline", message: "Generation did not finish within 30 seconds", limit_s: 30 },
+    ]);
+
+    expect(temp).toMatchObject({
+      output: "",
+      metadata: { error: { code: "turn_deadline", limit_s: 30 } },
+    });
+
+    options.onError(result, VARIABLES);
+
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining("stopped after 30 seconds"),
+    );
+    errorSpy.mockRestore();
   });
 });
