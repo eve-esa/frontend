@@ -16,6 +16,35 @@ Release and promotes staging. Production is promoted from there by an explicit d
 The "Pilot history" section at the bottom predates this repository's version series: no tag was ever
 cut for it. The released tags start at `v0.0.1`.
 
+## [1.4.0](https://github.com/eve-esa/frontend/compare/v1.3.2...v1.4.0) (2026-12-01)
+
+
+### Added
+
+* **chat:** group the model picker into EVE models and your API keys ([#244](https://github.com/eve-esa/frontend/issues/244)) ([7caf271](https://github.com/eve-esa/frontend/commit/7caf2716a9e392c774234c784dc3cc220099227b))
+* **chat:** lead from the model picker to adding your own model ([#243](https://github.com/eve-esa/frontend/issues/243)) ([21707ed](https://github.com/eve-esa/frontend/commit/21707ed8ae001f034b71f23913ded4a587723e64))
+* **chat:** pin the composer at the bottom on phones ([#219](https://github.com/eve-esa/frontend/issues/219)) ([83f5e44](https://github.com/eve-esa/frontend/commit/83f5e44170ec89a0a5e2cb0868a0376de2e9afd8))
+* **chat:** say which time limit stopped an answer ([#240](https://github.com/eve-esa/frontend/issues/240)) ([95e40fe](https://github.com/eve-esa/frontend/commit/95e40fe3e27f15891ac355aa390ba4ad2e154953))
+* **settings:** add a custom model from the provider's model list ([#245](https://github.com/eve-esa/frontend/issues/245)) ([62e4808](https://github.com/eve-esa/frontend/commit/62e4808f5165f8a14b383444bd5c32925f4bb4f6))
+* **settings:** let users add their own toolkit credentials ([#222](https://github.com/eve-esa/frontend/issues/222)) ([03f443a](https://github.com/eve-esa/frontend/commit/03f443aa97879fe886b17db69cc06a3bd35d5cfc))
+* **settings:** show toolkit services ([#233](https://github.com/eve-esa/frontend/issues/233)) ([dfc5843](https://github.com/eve-esa/frontend/commit/dfc58436f9a216d2604f0b80649a5d0ed8521bb7))
+* show streamed thinking ([#235](https://github.com/eve-esa/frontend/issues/235)) ([89e3bda](https://github.com/eve-esa/frontend/commit/89e3bda33dd8d6ea3e6298affd9b3c4321dcc6f2))
+* show when file storage is full ([1c1ecdc](https://github.com/eve-esa/frontend/commit/1c1ecdc0f04bfcbef1b5dfb31dec787b29475278))
+* **toolkits:** link toolkits that take your credentials to Settings ([#225](https://github.com/eve-esa/frontend/issues/225)) ([8bc2e8c](https://github.com/eve-esa/frontend/commit/8bc2e8c4f1508b39e673ab8b883d9beb1b6cf5da))
+
+
+### Fixed
+
+* **agent-steps:** load the offloaded result in Open full result ([#221](https://github.com/eve-esa/frontend/issues/221)) ([82ebb91](https://github.com/eve-esa/frontend/commit/82ebb917049ddd8fd6eb61ad5449bf4e3e9603b2))
+* **chat:** download saved workspace files ([#223](https://github.com/eve-esa/frontend/issues/223)) ([2e8346c](https://github.com/eve-esa/frontend/commit/2e8346c832cefc47198720c4e734b265c09c619b))
+* **chat:** expand tool input and split sources ([#227](https://github.com/eve-esa/frontend/issues/227)) ([c8b5827](https://github.com/eve-esa/frontend/commit/c8b5827791f23e672809649acb2098d3d6de258a))
+* **chat:** keep the agent steps clock running until the turn ends ([#228](https://github.com/eve-esa/frontend/issues/228)) ([8340089](https://github.com/eve-esa/frontend/commit/8340089e60b41aa1612f0ad54c44b2240c7e20e5))
+* **chat:** name the model that answered and why the custom model failed ([#242](https://github.com/eve-esa/frontend/issues/242)) ([3dbb5df](https://github.com/eve-esa/frontend/commit/3dbb5df9b8d89cfa7c2bbe283045e0ddab206f31))
+* **chat:** show a turn still running after a reload ([#229](https://github.com/eve-esa/frontend/issues/229)) ([61fa658](https://github.com/eve-esa/frontend/commit/61fa658ee85c13c9f5acf124452888ba6bf4b5ce))
+* **citations:** keep the user's own files when their slug is null ([#238](https://github.com/eve-esa/frontend/issues/238)) ([0e40f8b](https://github.com/eve-esa/frontend/commit/0e40f8b2e0127bf6dcd5962849dc7569d1d529f2))
+* **toolkits:** one line and one action for credentials in the toolkits panel ([#226](https://github.com/eve-esa/frontend/issues/226)) ([97d6b5d](https://github.com/eve-esa/frontend/commit/97d6b5dba39e1e8492fdd92fdb45393780c1860e))
+* **trace:** show the full turn time in the trace panel ([#239](https://github.com/eve-esa/frontend/issues/239)) ([b26ddff](https://github.com/eve-esa/frontend/commit/b26ddffaf856ad054f5195ed9edf2657ae08a74e))
+
 ## [1.3.2](https://github.com/eve-esa/frontend/compare/v1.3.1...v1.3.2) (2026-11-20)
 
 
