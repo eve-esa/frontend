@@ -50,6 +50,8 @@ export const useAvailableCustomModels = () =>
   useMutation<AvailableModelsResponse, ApiError, AvailableModelsInput>({
     mutationKey: [MUTATION_KEYS.customModels, "available"],
     mutationFn: listAvailableModels,
+    // The key is a mutation variable: do not keep it in the MutationCache after the call.
+    gcTime: 0,
   });
 
 const createCustomModel = async (
@@ -79,6 +81,7 @@ export const useCreateCustomModel = (onSuccess?: () => void) => {
   return useMutation({
     mutationKey: [MUTATION_KEYS.customModels, "create"],
     mutationFn: createCustomModel,
+    gcTime: 0,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.models] });
       toast.success("Custom model added");
@@ -95,6 +98,7 @@ export const useUpdateCustomModel = (onSuccess?: () => void) => {
   return useMutation({
     mutationKey: [MUTATION_KEYS.customModels, "update"],
     mutationFn: updateCustomModel,
+    gcTime: 0,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.models] });
       toast.success("Custom model updated");

@@ -5,6 +5,7 @@ import {
   useUpdateCustomModel,
 } from "@/services/useCustomModels";
 import {
+  apiErrorCode,
   buildUpdatePayload,
   emptyCustomModelForm,
   type CustomModelFormState,
@@ -40,6 +41,8 @@ const pickModel = (models: AvailableModel[], current: string): string =>
     ? current
     : (models[0]?.model_name ?? "");
 
+const NO_MODELS_COPY = "No models for this key";
+
 /**
  * The state and requests of the add and edit form for custom models, shared by the custom models
  * dialog and the Models section. The model list is live: once the key is typed (on blur, or when
@@ -63,9 +66,13 @@ export const useCustomModelForm = ({
   const [liveModels, setLiveModels] = useState<AvailableModel[] | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   // The last provider and key asked for, so a blur without a change sends nothing, and the
-  // call number, so an answer to an older call never overwrites a newer one.
+  // call number, so an answer to an older call never overwrites a newer one. The query is also
+  // kept in state, so the render knows whether the list on screen belongs to the current key.
   const lastQuery = useRef("");
+  const [askedQuery, setAskedQuery] = useState("");
   const callNumber = useRef(0);
+  // A save asked for while the list was still loading: it runs when the list arrives.
+  const [saveQueued, setSaveQueued] = useState(false);
 
   const available = useAvailableCustomModels();
   const { reset: resetAvailable } = available;
@@ -85,6 +92,8 @@ export const useCustomModelForm = ({
   const clearList = () => {
     callNumber.current += 1;
     lastQuery.current = "";
+    setAskedQuery("");
+    setSaveQueued(false);
     setLiveModels(null);
     setKeyError(null);
     resetAvailable();
@@ -98,34 +107,53 @@ export const useCustomModelForm = ({
 
   /** Ask the provider which models the key lists. Nothing without a key. */
   const loadModels = (providerId: string, apiKey: string) => {
-    if (!providerId || !apiKey.trim()) return;
+    if (!providerId || !apiKey) return;
     const query = `${providerId}\n${apiKey}`;
     if (query === lastQuery.current) return;
     lastQuery.current = query;
+    setAskedQuery(query);
     const call = (callNumber.current += 1);
     setKeyError(null);
+    // Adding takes the first model when the list lacks the chosen one. Editing keeps the saved
+    // model even when the list does not hold it: a new key must not change the model.
+    const settle = (models: AvailableModel[]) =>
+      setForm((prev) =>
+        editing
+          ? prev
+          : { ...prev, model_name: pickModel(models, prev.model_name) }
+      );
+    const fallBack = () => {
+      // The user reads the message before deciding: a queued save does not run on a fallback.
+      setSaveQueued(false);
+      setLiveModels(null);
+      settle(
+        providers
+          .find((provider) => provider.id === providerId)
+          ?.models.filter((item) => Boolean(item.model_name)) ?? []
+      );
+    };
     available.mutate(
       { provider_id: providerId, api_key: apiKey },
       {
         onSuccess: ({ models }) => {
           if (call !== callNumber.current) return;
+          if (models.length === 0) {
+            setKeyError(NO_MODELS_COPY);
+            fallBack();
+            return;
+          }
           setLiveModels(models);
-          setForm((prev) => ({
-            ...prev,
-            model_name: pickModel(models, prev.model_name),
-          }));
+          settle(models);
         },
         onError: (error: ApiError) => {
           if (call !== callNumber.current) return;
-          setLiveModels(null);
+          // A transient failure can be tried again with the same key.
+          if (apiErrorCode(error) === "provider_unavailable") {
+            lastQuery.current = "";
+            setAskedQuery("");
+          }
           setKeyError(handleApiError(error));
-          const fallback = providers
-            .find((provider) => provider.id === providerId)
-            ?.models.filter((item) => Boolean(item.model_name));
-          setForm((prev) => ({
-            ...prev,
-            model_name: pickModel(fallback ?? [], prev.model_name),
-          }));
+          fallBack();
         },
       }
     );
@@ -144,7 +172,13 @@ export const useCustomModelForm = ({
     ) {
       return [
         ...base,
-        { model_name: form.model_name, display_name: editing.model_display_name },
+        {
+          model_name: form.model_name,
+          display_name:
+            form.model_name === editing.model_name
+              ? editing.model_display_name
+              : form.model_name,
+        },
       ];
     }
     return base;
@@ -156,8 +190,22 @@ export const useCustomModelForm = ({
     loadModels(providerId, form.api_key);
   };
 
-  const setApiKey = (apiKey: string) =>
+  // A key that differs from the one the list was asked for drops that list, and an answer still
+  // on its way: the form never saves a key with a model that came from another key's list. The
+  // key is trimmed here, so a pasted trailing space or newline never reaches the provider.
+  const setApiKey = (value: string) => {
+    const apiKey = value.trim();
+    if (askedQuery && askedQuery !== `${form.provider_id}\n${apiKey}`) {
+      clearList();
+      setForm((prev) => ({
+        ...prev,
+        api_key: apiKey,
+        model_name: editing ? editing.model_name : "",
+      }));
+      return;
+    }
     setForm((prev) => ({ ...prev, api_key: apiKey }));
+  };
 
   const setModelName = (modelName: string) =>
     setForm((prev) => ({ ...prev, model_name: modelName }));
@@ -178,15 +226,17 @@ export const useCustomModelForm = ({
   // Per call, not in the hook: a success that lands after the form unmounted must not run onDone.
   const callOptions = onDone ? { onSuccess: onDone } : undefined;
 
-  const canSubmit = Boolean(form.model_name) && !isLoadingModels;
+  const hasKey = form.api_key.length > 0;
+  const listIsCurrent =
+    hasKey && askedQuery === `${form.provider_id}\n${form.api_key}`;
+  // The key is typed but its list is missing or on its way: Save stays clickable, since the
+  // blur that precedes the click starts the list, and the save waits for the answer.
+  const waitingForList = hasKey && (isLoadingModels || !listIsCurrent);
+  const canSubmit =
+    (Boolean(form.model_name) && !isLoadingModels) || waitingForList;
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!canSubmit) {
-      // Enter in the key field submits before its blur: this is the list the form was missing.
-      loadModels(form.provider_id, form.api_key);
-      return;
-    }
+  const save = () => {
+    if (!form.model_name) return;
     if (editing) {
       updateModel(buildUpdatePayload(editing.id, form), callOptions);
       return;
@@ -199,6 +249,29 @@ export const useCustomModelForm = ({
       },
       callOptions
     );
+  };
+
+  // The queued save runs once the list for the current key has answered and a model is chosen.
+  useEffect(() => {
+    if (!saveQueued || isLoadingModels || !listIsCurrent) return;
+    if (!form.model_name) return;
+    setSaveQueued(false);
+    save();
+    // `save` closes over the values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveQueued, isLoadingModels, listIsCurrent, form.model_name]);
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    // Enter in the key field submits before its blur, and a click on Save can land mid-load:
+    // list first, then save.
+    if (waitingForList) {
+      setSaveQueued(true);
+      loadModels(form.provider_id, form.api_key);
+      return;
+    }
+    if (!canSubmit) return;
+    save();
   };
 
   const startEdit = (model: CustomModel) => {

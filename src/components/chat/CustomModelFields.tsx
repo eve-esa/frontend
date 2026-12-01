@@ -1,6 +1,4 @@
 import type { ReactNode, Ref } from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleInfo } from "@fortawesome/free-solid-svg-icons";
 import { Input } from "@/components/ui/Input";
 import {
   Select,
@@ -9,7 +7,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/Select";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { describeModel } from "@/utilities/customModelForm";
 import type { CustomModelForm } from "./useCustomModelForm";
 
@@ -31,9 +28,10 @@ type Props = {
 
 /**
  * The three fields of the custom model form, in the order the user fills them: provider, API key,
- * model. The model list is the provider's own for that key; each option has an info hint with the
- * context window, price and capabilities the backend knows. Put them inside a flex column in a
- * `<form>`; the buttons belong to the caller.
+ * model. The model list is the provider's own for that key. Each option shows its name and its
+ * `model_name` on a muted second line, and a muted line under the select gives the context window,
+ * price and capabilities the backend knows for the chosen model. Put them inside a flex column in
+ * a `<form>`, the buttons belong to the caller.
  */
 export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
   const {
@@ -54,7 +52,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
   } = model;
 
   const labelled = Boolean(idPrefix);
-  // The testids of the key error and the info hints exist in both layouts.
+  // The testids of the key error and the model details exist in both layouts.
   const testPrefix = idPrefix ?? "custom-model";
   const ids = (field: string) =>
     idPrefix ? { id: `${idPrefix}-${field}`, "data-testid": `${idPrefix}-${field}` } : {};
@@ -71,6 +69,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
     );
   const hintId = `${idPrefix}-api-key-hint`;
   const errorId = `${testPrefix}-key-error`;
+  const detailsId = `${testPrefix}-model-details`;
 
   const selected = models.find((item) => item.model_name === form.model_name);
   const modelPlaceholder = isLoadingModels
@@ -78,8 +77,9 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
     : editing
       ? "Model"
       : "Enter your API key to list models";
-  // The trigger shows the name alone: the option's info icon lives in the item text, which the
+  // The trigger shows the name alone: the option text carries the model_name line too, which the
   // select would otherwise copy into the trigger.
+  const details = selected ? describeModel(selected) : [];
   const modelValue = isLoadingModels
     ? "Loading models"
     : selected
@@ -96,7 +96,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
           onOpenChange={setProviderSelectOpen}
           value={form.provider_id}
           onValueChange={(providerId) => {
-            // Radix's hidden native select emits "" on remount; no item
+            // Radix's hidden native select emits "" on remount, no item
             // carries that value, so persisting it would blank the field.
             if (!providerId || providerId === form.provider_id) return;
             setProvider(providerId);
@@ -128,6 +128,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
             type="password"
             name="eve-custom-model-api-key"
             autoComplete="new-password"
+            data-private
             data-1p-ignore="true"
             data-lpignore="true"
             aria-describedby={
@@ -171,56 +172,54 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
       {field(
         "catalog",
         "Model",
-        <Select
-          open={catalogSelectOpen}
-          onOpenChange={setCatalogSelectOpen}
-          value={form.model_name}
-          onValueChange={(modelName) => {
-            // Radix's hidden native select emits "" on remount; ignoring it
-            // keeps the current model instead of blanking the dropdown and
-            // sending an empty model_name the backend rejects.
-            if (!modelName) return;
-            setModelName(modelName);
-          }}
-          disabled={isLoadingModels || models.length === 0}
-        >
-          <SelectTrigger {...ids("catalog")} className={SELECT_TRIGGER_CLASS}>
-            <SelectValue placeholder={modelPlaceholder}>{modelValue}</SelectValue>
-          </SelectTrigger>
-          <SelectContent portalled={false}>
-            {models.map((item) => {
-              const info = describeModel(item);
-              return (
+        <>
+          <Select
+            open={catalogSelectOpen}
+            onOpenChange={setCatalogSelectOpen}
+            value={form.model_name}
+            onValueChange={(modelName) => {
+              // Radix's hidden native select emits "" on remount, ignoring it
+              // keeps the current model instead of blanking the dropdown and
+              // sending an empty model_name the backend rejects.
+              if (!modelName) return;
+              setModelName(modelName);
+            }}
+            disabled={isLoadingModels || models.length === 0}
+          >
+            <SelectTrigger
+              {...ids("catalog")}
+              aria-describedby={details.length > 0 ? detailsId : undefined}
+              className={SELECT_TRIGGER_CLASS}
+            >
+              <SelectValue placeholder={modelPlaceholder}>{modelValue}</SelectValue>
+            </SelectTrigger>
+            <SelectContent portalled={false}>
+              {models.map((item) => (
                 <SelectItem key={item.model_name} value={item.model_name}>
-                  <span className="truncate">{item.display_name}</span>
-                  {info.length > 0 && (
-                    <Tooltip
-                      disableClick
-                      side="top"
-                      className="max-w-[280px]"
-                      content={
-                        <div className="flex flex-col">
-                          {info.map((line) => (
-                            <span key={line}>{line}</span>
-                          ))}
-                        </div>
-                      }
-                    >
-                      <span
-                        role="img"
-                        aria-label={`${item.display_name}: ${info.join(", ")}`}
-                        data-testid={`${testPrefix}-info-${item.model_name}`}
-                        className="inline-flex shrink-0 text-natural-200"
-                      >
-                        <FontAwesomeIcon icon={faCircleInfo} className="size-4" />
-                      </span>
-                    </Tooltip>
-                  )}
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span className="max-w-full truncate">{item.display_name}</span>
+                    <span className="max-w-full truncate text-xs text-natural-200">
+                      {item.model_name}
+                    </span>
+                  </span>
                 </SelectItem>
-              );
-            })}
-          </SelectContent>
-        </Select>
+              ))}
+            </SelectContent>
+          </Select>
+          {/* Text, so keyboard and touch users get what a hover tooltip would hide. */}
+          <div id={detailsId} aria-live="polite">
+            {selected && details.length > 0 && (
+              <p
+                data-testid={`${testPrefix}-info-${selected.model_name}`}
+                className="flex flex-wrap gap-x-3 text-sm text-natural-200"
+              >
+                {details.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </p>
+            )}
+          </div>
+        </>
       )}
     </>
   );

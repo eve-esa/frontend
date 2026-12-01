@@ -62,16 +62,6 @@ vi.mock("@/components/ui/Select", () => {
     },
   };
 });
-// The real tooltip renders its content only while open: show it inline.
-vi.mock("@/components/ui/Tooltip", () => ({
-  Tooltip: ({ children, content }: { children: ReactNode; content: ReactNode }) => (
-    <>
-      {children}
-      <span data-testid="tooltip-content">{content}</span>
-    </>
-  ),
-}));
-
 const providers: ProviderCatalog[] = [
   {
     id: "claude",
@@ -127,14 +117,16 @@ const Harness = ({ initialEditing = null }: { initialEditing?: CustomModel | nul
   );
 };
 
-const renderForm = (initialEditing: CustomModel | null = null) =>
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
-    >
+let client: QueryClient;
+
+const renderForm = (initialEditing: CustomModel | null = null) => {
+  client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
       <Harness initialEditing={initialEditing} />
     </QueryClientProvider>,
   );
+};
 
 const typeKey = (value: string) => {
   const input = screen.getByTestId("settings-models-api-key");
@@ -210,7 +202,8 @@ describe("custom model form", () => {
       expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
     );
     expect(screen.getByTestId("settings-models-catalog").textContent).toContain("Loading models");
-    expect((screen.getByTestId("settings-models-save") as HTMLButtonElement).disabled).toBe(true);
+    // Save stays clickable while the list loads: the click waits for the answer.
+    expect((screen.getByTestId("settings-models-save") as HTMLButtonElement).disabled).toBe(false);
 
     resolve({ data: live });
     await waitFor(() =>
@@ -229,18 +222,32 @@ describe("custom model form", () => {
     expect(availableCalls()[1][1]).toEqual({ provider_id: "openai", api_key: "sk-live" });
   });
 
-  it("shows an info hint per model with what is known, and leaves the rest out", async () => {
+  it("shows the details of the chosen model as text under the select, and nothing for a bare one", async () => {
     post.mockResolvedValue({ data: live });
     renderForm();
     typeKey("sk-live");
     const info = await screen.findByTestId("settings-models-info-claude-opus-4-8");
-    const option = info.closest("[role=option]")!;
-    expect(option.textContent).toContain("200k context");
-    expect(option.textContent).toContain("64k max output");
-    expect(option.textContent).toContain("$5 / $25 per 1M tokens in/out");
-    expect(option.textContent).toContain("Reasoning, tools, vision");
-    // A model with no metadata has no icon.
+    expect(info.tagName).toBe("P");
+    expect(info.textContent).toContain("200k context");
+    expect(info.textContent).toContain("64k max output");
+    expect(info.textContent).toContain("$5 / $25 per 1M tokens in/out");
+    expect(info.textContent).toContain("Reasoning, tools, vision");
+    // The details are not inside an option and are reachable from the select.
+    expect(info.closest("[role=option]")).toBeNull();
+    expect(info.parentElement?.getAttribute("aria-live")).toBe("polite");
+    // A model with no metadata has no details line.
+    fireEvent.click(screen.getByRole("option", { name: /Claude Bare/ }));
     expect(screen.queryByTestId("settings-models-info-claude-bare")).toBeNull();
+    expect(screen.queryByTestId("settings-models-info-claude-opus-4-8")).toBeNull();
+  });
+
+  it("shows the model_name on a second line of every option", async () => {
+    post.mockResolvedValue({ data: live });
+    renderForm();
+    typeKey("sk-live");
+    const option = await screen.findByRole("option", { name: /Claude Opus 4.8/ });
+    expect(option.textContent).toContain("Claude Opus 4.8");
+    expect(option.textContent).toContain("claude-opus-4-8");
   });
 
   it("on 502 shows the backend message under the key and falls back to the catalogue", async () => {
@@ -252,7 +259,9 @@ describe("custom model form", () => {
     const error = await screen.findByTestId("settings-models-key-error");
     expect(error.textContent).toBe("The provider refused this key.");
     expect(optionNames()).toEqual(["claude-sonnet-4"]);
-    expect(screen.getByTestId("settings-models-info-claude-sonnet-4")).toBeTruthy();
+    expect(screen.getByTestId("settings-models-info-claude-sonnet-4").textContent).toContain(
+      "200k context",
+    );
     await waitFor(() =>
       expect((screen.getByTestId("settings-models-save") as HTMLButtonElement).disabled).toBe(false),
     );
@@ -295,6 +304,137 @@ describe("custom model form", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("You already added this model"));
   });
 
+  it("shows No models for this key and falls back to the catalogue on an empty list", async () => {
+    post.mockResolvedValue({ data: { models: [] } });
+    renderForm();
+    typeKey("sk-empty");
+    const error = await screen.findByTestId("settings-models-key-error");
+    expect(error.textContent).toBe("No models for this key");
+    expect(optionNames()).toEqual(["claude-sonnet-4"]);
+  });
+
+  it("trims the key before it is sent", async () => {
+    post.mockResolvedValue({ data: live });
+    renderForm();
+    typeKey("  sk-live \n");
+    await waitFor(() => expect(availableCalls()).toHaveLength(1));
+    expect(availableCalls()[0][1]).toEqual({ provider_id: "claude", api_key: "sk-live" });
+  });
+
+  it("does not keep the key in the mutation cache after the list answers", async () => {
+    post.mockResolvedValue({ data: live });
+    renderForm();
+    typeKey("sk-live");
+    await screen.findByTestId("settings-models-info-claude-opus-4-8");
+    fireEvent.change(screen.getByTestId("settings-models-api-key"), { target: { value: "x" } });
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+  });
+
+  it("marks the key field private for session replay", () => {
+    renderForm();
+    expect(screen.getByTestId("settings-models-api-key").hasAttribute("data-private")).toBe(true);
+  });
+
+  it("lists again with the same key after a provider_unavailable answer", async () => {
+    post.mockRejectedValueOnce(apiError(502, { code: "provider_unavailable", message: "Down." }));
+    post.mockResolvedValueOnce({ data: live });
+    renderForm();
+    typeKey("sk-live");
+    await screen.findByTestId("settings-models-key-error");
+    fireEvent.blur(screen.getByTestId("settings-models-api-key"));
+    await waitFor(() => expect(optionNames()).toContain("claude-opus-4-8"));
+    expect(availableCalls()).toHaveLength(2);
+  });
+
+  it("ignores a list that answers after the key changed, whatever the order", async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    post.mockImplementation(
+      () => new Promise((resolve) => resolvers.push(resolve)),
+    );
+    renderForm();
+    typeKey("sk-a");
+    await waitFor(() => expect(availableCalls()).toHaveLength(1));
+    typeKey("sk-b");
+    await waitFor(() => expect(availableCalls()).toHaveLength(2));
+    // B answers first, then the late answer for A.
+    resolvers[1]({
+      data: { models: [{ model_name: "model-b", display_name: "Model B" }] },
+    });
+    await waitFor(() => expect(optionNames()).toEqual(["model-b"]));
+    resolvers[0]({
+      data: { models: [{ model_name: "model-a", display_name: "Model A" }] },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(optionNames()).toEqual(["model-b"]);
+  });
+
+  it("drops the list of a key that was edited and does not save with the old list", async () => {
+    post.mockResolvedValueOnce({ data: live });
+    renderForm();
+    typeKey("sk-live");
+    await screen.findByTestId("settings-models-info-claude-opus-4-8");
+    fireEvent.change(screen.getByTestId("settings-models-api-key"), {
+      target: { value: "sk-other" },
+    });
+    await waitFor(() => expect(screen.queryAllByRole("option").length).toBe(2));
+    expect(optionNames()).toEqual([]);
+    expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Enter in the key field lists the models, then saves the first one", async () => {
+    post.mockResolvedValueOnce({ data: live });
+    post.mockResolvedValueOnce({ data: {} });
+    renderForm();
+    const input = screen.getByTestId("settings-models-api-key");
+    fireEvent.change(input, { target: { value: "sk-live" } });
+    // Save is clickable with a key and no list yet.
+    expect((screen.getByTestId("settings-models-save") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[0]).toEqual([
+      "/users/custom-models/available",
+      { provider_id: "claude", api_key: "sk-live" },
+    ]);
+    expect(post.mock.calls[1]).toEqual([
+      "/users/custom-models",
+      { provider_id: "claude", api_key: "sk-live", model_name: "claude-opus-4-8" },
+    ]);
+  });
+
+  it("a click on Save while the list loads runs the save when the list arrives", async () => {
+    let resolve: (value: unknown) => void = vi.fn();
+    post.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    post.mockResolvedValueOnce({ data: {} });
+    renderForm();
+    typeKey("sk-live");
+    await waitFor(() =>
+      expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
+    );
+    fireEvent.click(screen.getByTestId("settings-models-save"));
+    expect(post).toHaveBeenCalledTimes(1);
+    resolve({ data: live });
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]).toEqual([
+      "/users/custom-models",
+      { provider_id: "claude", api_key: "sk-live", model_name: "claude-opus-4-8" },
+    ]);
+  });
+
+  it("a queued save does not run when the list fails", async () => {
+    let reject: (reason: unknown) => void = vi.fn();
+    post.mockReturnValueOnce(new Promise((_, r) => (reject = r)));
+    renderForm();
+    typeKey("sk-bad");
+    await waitFor(() =>
+      expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
+    );
+    fireEvent.click(screen.getByTestId("settings-models-save"));
+    reject(apiError(502, { code: "provider_rejected_key", message: "Refused." }));
+    await screen.findByTestId("settings-models-key-error");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   describe("editing", () => {
     const existing: CustomModel = {
       id: "cm-1",
@@ -322,12 +462,12 @@ describe("custom model form", () => {
       ]);
     });
 
-    it("rotating the key lists live models and sends the new key", async () => {
+    it("rotating the key lists live models and sends the new key with the model the user picks", async () => {
       post.mockResolvedValueOnce({ data: live });
       patch.mockResolvedValue({ data: existing });
       renderForm(existing);
       typeKey("sk-new");
-      await screen.findByTestId("settings-models-info-claude-opus-4-8");
+      await screen.findByRole("option", { name: /Claude Opus 4.8/ });
       fireEvent.click(screen.getByRole("option", { name: /Claude Opus 4.8/ }));
       fireEvent.click(screen.getByTestId("settings-models-save"));
       await waitFor(() => expect(patch).toHaveBeenCalled());
@@ -335,6 +475,34 @@ describe("custom model form", () => {
         "/users/custom-models/cm-1",
         { model_name: "claude-opus-4-8", api_key: "sk-new" },
       ]);
+    });
+
+    it("keeps the saved model when the new key's list does not hold it", async () => {
+      post.mockResolvedValueOnce({ data: live });
+      patch.mockResolvedValue({ data: existing });
+      renderForm(existing);
+      typeKey("sk-new");
+      await screen.findByRole("option", { name: /Claude Opus 4.8/ });
+      // The saved model stays in the list and selected.
+      expect(optionNames()).toContain("claude-sonnet-4");
+      expect(screen.getByTestId("settings-models-catalog").textContent).toContain("Claude Sonnet");
+      fireEvent.click(screen.getByTestId("settings-models-save"));
+      await waitFor(() => expect(patch).toHaveBeenCalled());
+      expect(patch.mock.calls[0]).toEqual([
+        "/users/custom-models/cm-1",
+        { model_name: "claude-sonnet-4", api_key: "sk-new" },
+      ]);
+    });
+
+    it("keeps the saved model when the list call fails", async () => {
+      post.mockRejectedValueOnce(
+        apiError(502, { code: "provider_rejected_key", message: "Refused." }),
+      );
+      patch.mockResolvedValue({ data: existing });
+      renderForm({ ...existing, model_name: "claude-gone", model_display_name: "Gone model" });
+      typeKey("sk-new");
+      await screen.findByTestId("settings-models-key-error");
+      expect(screen.getByTestId("settings-models-catalog").textContent).toContain("Gone model");
     });
   });
 });
