@@ -52,7 +52,7 @@ export const TraceTimeline = ({ timeline, onSelectStep }: TraceTimelineProps) =>
 
       <div
         role="group"
-        aria-label={`Timeline, ${formatDuration(timeline.totalS)} in total`}
+        aria-label={`Timeline, steps end at ${formatDuration(timeline.totalS)}`}
         className="relative h-2.5 w-full bg-primary-600 in-data-[theme=light]:bg-primary-500"
       >
         {timeline.segments.map((segment) => {

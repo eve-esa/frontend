@@ -1356,3 +1356,27 @@ export const turnTimeS = (metadata: unknown): number | null => {
   }
   return null;
 };
+
+/** The turn total shared by the steps header and the Agent trace panel: the
+ * larger of the steps' end (`traceEndS`) and the turn time the backend stored
+ * (`workS`, see `turnTimeS`). A stopped turn ignores the stored time, its end
+ * is already `stoppedTotalS`. With no step timings (a legacy trace) the stored
+ * time stands alone; null when neither exists. The header adds its own wall
+ * clock on top while a run is live. */
+export const turnTotalS = (
+  traceEndS: number | null,
+  workS: number | null,
+  stopped = false,
+): number | null => {
+  const timed = [traceEndS, stopped ? null : workS].filter((n): n is number => n !== null);
+  return timed.length > 0 ? Math.max(...timed) : null;
+};
+
+/** `turnTotalS` for a stored message: the trace end comes from the same
+ * `buildStepsFromTrace` the header reads, so a Stop's cut call counts. */
+export const messageTurnTotalS = (
+  trace: readonly unknown[] | null | undefined,
+  metadata: unknown,
+  stopped = false,
+): number | null =>
+  turnTotalS(buildStepsFromTrace(trace, { stopped }).totalS, turnTimeS(metadata), stopped);
