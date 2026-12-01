@@ -171,6 +171,11 @@ describe("the model picker groups", () => {
     const description = item.querySelector('[data-slot="select-item-description"]');
     expect(item.textContent).toContain("Claude Opus 4");
     expect(description?.textContent).toBe("claude-opus-4-1");
+    // The line is the option's accessible description, not only visible text.
+    expect(description?.id).toBeTruthy();
+    expect(item.getAttribute("aria-describedby")).toBe(description?.id);
+    // The first line is Radix's ItemText span: it must carry an id for the size class below.
+    expect(item.querySelector("span[id]")).not.toBeNull();
     // The first line keeps the built-in item text size.
     expect(item.className).toContain("[&>span[id]]:text-md");
     expect(screen.getByTestId("composer-model-picker-manage").className).not.toContain("[&>span[id]]:text-md");

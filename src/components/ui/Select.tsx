@@ -127,12 +127,15 @@ function SelectItem({
   className,
   children,
   description,
+  "aria-describedby": describedBy,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Item> & {
   // A second, muted line. It sits outside ItemText on purpose, so the
-  // trigger keeps showing the one-line label of the selected item.
+  // trigger keeps showing the one-line label of the selected item. The item
+  // points at it, so a screen reader reads it as the option's description.
   description?: React.ReactNode;
 }) {
+  const descriptionId = React.useId();
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -144,6 +147,11 @@ function SelectItem({
         description ? "flex-col items-start gap-0 [&>span[id]]:text-md" : null,
         className
       )}
+      aria-describedby={
+        description
+          ? [describedBy, descriptionId].filter(Boolean).join(" ")
+          : describedBy
+      }
       {...props}
     >
       <span className="absolute right-2 flex size-3.5 items-center justify-center">
@@ -154,6 +162,7 @@ function SelectItem({
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
       {description ? (
         <div
+          id={descriptionId}
           data-slot="select-item-description"
           className="max-w-full truncate text-xs text-natural-200"
         >
