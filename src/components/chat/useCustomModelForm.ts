@@ -73,6 +73,9 @@ export const useCustomModelForm = ({
   const callNumber = useRef(0);
   // A save asked for while the list was still loading: it runs when the list arrives.
   const [saveQueued, setSaveQueued] = useState(false);
+  // The user chose a model in the select. The form's own preselection of the first model does
+  // not count, so a save is never queued for a model nobody picked.
+  const [userPicked, setUserPicked] = useState(false);
 
   const available = useAvailableCustomModels();
   const { reset: resetAvailable } = available;
@@ -94,6 +97,7 @@ export const useCustomModelForm = ({
     lastQuery.current = "";
     setAskedQuery("");
     setSaveQueued(false);
+    setUserPicked(false);
     setLiveModels(null);
     setKeyError(null);
     resetAvailable();
@@ -207,10 +211,19 @@ export const useCustomModelForm = ({
     setForm((prev) => ({ ...prev, api_key: apiKey }));
   };
 
-  const setModelName = (modelName: string) =>
+  const setModelName = (modelName: string) => {
+    setUserPicked(true);
     setForm((prev) => ({ ...prev, model_name: modelName }));
+  };
 
   const onKeyBlur = () => loadModels(form.provider_id, form.api_key);
+
+  /** Enter in the key field lists the models and never submits the form. */
+  const loadListOnEnter = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    loadModels(form.provider_id, form.api_key);
+  };
 
   const reset = () => {
     clearList();
@@ -257,16 +270,15 @@ export const useCustomModelForm = ({
     if (!form.model_name) return;
     setSaveQueued(false);
     save();
-    // `save` closes over the values listed here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveQueued, isLoadingModels, listIsCurrent, form.model_name]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    // Enter in the key field submits before its blur, and a click on Save can land mid-load:
-    // list first, then save.
+    // A click on Save can land before the list is there: list first. The save follows the list
+    // only for a model the user already chose (editing counts, the saved model is the choice),
+    // otherwise the user picks from the list and clicks Save again.
     if (waitingForList) {
-      setSaveQueued(true);
+      if (editing || userPicked) setSaveQueued(true);
       loadModels(form.provider_id, form.api_key);
       return;
     }
@@ -292,6 +304,7 @@ export const useCustomModelForm = ({
     setApiKey,
     setModelName,
     onKeyBlur,
+    loadListOnEnter,
     selectedProvider,
     providerSelectOpen,
     setProviderSelectOpen,

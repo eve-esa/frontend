@@ -45,6 +45,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
     setApiKey,
     setModelName,
     onKeyBlur,
+    loadListOnEnter,
     providerSelectOpen,
     setProviderSelectOpen,
     catalogSelectOpen,
@@ -148,6 +149,7 @@ export const CustomModelFields = ({ model, nameRef, idPrefix }: Props) => {
             value={form.api_key}
             onChange={(e) => setApiKey(e.target.value)}
             onBlur={onKeyBlur}
+            onKeyDown={loadListOnEnter}
             required={!editing}
           />
           {keyError && (

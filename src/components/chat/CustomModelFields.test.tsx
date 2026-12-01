@@ -381,57 +381,32 @@ describe("custom model form", () => {
     expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("Enter in the key field lists the models, then saves the first one", async () => {
+  it("Enter in the key field only lists the models, it never saves", async () => {
     post.mockResolvedValueOnce({ data: live });
-    post.mockResolvedValueOnce({ data: {} });
     renderForm();
     const input = screen.getByTestId("settings-models-api-key");
     fireEvent.change(input, { target: { value: "sk-live" } });
-    // Save is clickable with a key and no list yet.
-    expect((screen.getByTestId("settings-models-save") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.submit(input.closest("form")!);
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[0]).toEqual([
-      "/users/custom-models/available",
-      { provider_id: "claude", api_key: "sk-live" },
-    ]);
-    expect(post.mock.calls[1]).toEqual([
-      "/users/custom-models",
-      { provider_id: "claude", api_key: "sk-live", model_name: "claude-opus-4-8" },
-    ]);
+    // fireEvent returns false when the default action (form submission) was prevented.
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    await waitFor(() => expect(optionNames()).toContain("claude-opus-4-8"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][0]).toBe("/users/custom-models/available");
   });
 
-  it("a click on Save while the list loads runs the save when the list arrives", async () => {
+  it("a click on Save with no model picked by the user lists the models and does not save", async () => {
     let resolve: (value: unknown) => void = vi.fn();
     post.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    post.mockResolvedValueOnce({ data: {} });
     renderForm();
     typeKey("sk-live");
     await waitFor(() =>
       expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
     );
     fireEvent.click(screen.getByTestId("settings-models-save"));
-    expect(post).toHaveBeenCalledTimes(1);
     resolve({ data: live });
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[1]).toEqual([
-      "/users/custom-models",
-      { provider_id: "claude", api_key: "sk-live", model_name: "claude-opus-4-8" },
-    ]);
-  });
-
-  it("a queued save does not run when the list fails", async () => {
-    let reject: (reason: unknown) => void = vi.fn();
-    post.mockReturnValueOnce(new Promise((_, r) => (reject = r)));
-    renderForm();
-    typeKey("sk-bad");
-    await waitFor(() =>
-      expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
-    );
-    fireEvent.click(screen.getByTestId("settings-models-save"));
-    reject(apiError(502, { code: "provider_rejected_key", message: "Refused." }));
-    await screen.findByTestId("settings-models-key-error");
+    await waitFor(() => expect(optionNames()).toContain("claude-opus-4-8"));
     await new Promise((r) => setTimeout(r, 20));
+    // The first model is preselected, not picked: nothing was created.
     expect(post).toHaveBeenCalledTimes(1);
   });
 
@@ -503,6 +478,40 @@ describe("custom model form", () => {
       typeKey("sk-new");
       await screen.findByTestId("settings-models-key-error");
       expect(screen.getByTestId("settings-models-catalog").textContent).toContain("Gone model");
+    });
+
+    it("a click on Save while the new key's list loads saves once it arrives", async () => {
+      let resolve: (value: unknown) => void = vi.fn();
+      post.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      patch.mockResolvedValue({ data: existing });
+      renderForm(existing);
+      typeKey("sk-new");
+      await waitFor(() =>
+        expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
+      );
+      fireEvent.click(screen.getByTestId("settings-models-save"));
+      expect(patch).not.toHaveBeenCalled();
+      resolve({ data: live });
+      await waitFor(() => expect(patch).toHaveBeenCalled());
+      expect(patch.mock.calls[0]).toEqual([
+        "/users/custom-models/cm-1",
+        { model_name: "claude-sonnet-4", api_key: "sk-new" },
+      ]);
+    });
+
+    it("a queued save does not run when the list fails", async () => {
+      let reject: (reason: unknown) => void = vi.fn();
+      post.mockReturnValueOnce(new Promise((_, r) => (reject = r)));
+      renderForm(existing);
+      typeKey("sk-bad");
+      await waitFor(() =>
+        expect((screen.getByTestId("settings-models-catalog") as HTMLButtonElement).disabled).toBe(true),
+      );
+      fireEvent.click(screen.getByTestId("settings-models-save"));
+      reject(apiError(502, { code: "provider_rejected_key", message: "Refused." }));
+      await screen.findByTestId("settings-models-key-error");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(patch).not.toHaveBeenCalled();
     });
   });
 });
