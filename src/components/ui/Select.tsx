@@ -148,7 +148,13 @@ function SelectItem({
           <FontAwesomeIcon icon={faCheck} className="size-4" />
         </SelectPrimitive.ItemIndicator>
       </span>
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {/* With a description the text span is no longer the last child, so it
+          loses the rule above that sets the item text size: set it here. */}
+      <SelectPrimitive.ItemText
+        className={description ? "text-md" : undefined}
+      >
+        {children}
+      </SelectPrimitive.ItemText>
       {description ? (
         <div
           data-slot="select-item-description"
