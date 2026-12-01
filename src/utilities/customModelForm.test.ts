@@ -94,7 +94,7 @@ describe("describeModel", () => {
       output_cost_per_mtok: 2,
       reasoning: true,
     }).join(" ");
-    expect(text).not.toMatch(/[·—;]/);
+    expect(text).not.toMatch(/[\u00b7\u2014;]/);
   });
 });
 
