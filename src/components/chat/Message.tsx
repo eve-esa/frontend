@@ -11,6 +11,7 @@ import { ArtifactDownloadChip } from "@/components/ui/ArtifactDownloadChip";
 import { toImageAttachment } from "@/utilities/attachments";
 import { stripIncompleteImage } from "@/utilities/stripIncompleteImage";
 import { createAutoFollow } from "@/utilities/autoFollow";
+import { generationErrorText, partialAnswerNotice } from "@/utilities/generationError";
 import {
   monotonicStreamingOutput,
   selectStreamingCandidate,
@@ -106,6 +107,17 @@ export const Message = ({
   );
 
   const isStreamingTarget = (isSending || isRunning) && isLastMessage;
+  // A timeout that cut an answer already on screen: say so under the text,
+  // once the stream is over. A user Stop has its own line.
+  const incompleteNotice =
+    !isStreamingTarget && !message.stopped && message.output
+      ? partialAnswerNotice(message.metadata?.error)
+      : null;
+  // Announced only when this turn streamed here: a cut turn read back with
+  // the conversation is history, and a live region per old turn would make
+  // a screen reader read every one of them at load.
+  const [streamedHere, setStreamedHere] = useState(isStreamingTarget);
+  if (isStreamingTarget && !streamedHere) setStreamedHere(true);
 
   // Live tool activity of the active streaming target. FEATURE_AGENT_STEPS
   // on: it drives the agent steps block, which reads the stored trace once
@@ -482,6 +494,15 @@ export const Message = ({
                   Generation stopped
                 </p>
               )}
+              {incompleteNotice && (
+                <p
+                  data-testid="message-incomplete"
+                  role={streamedHere ? "status" : undefined}
+                  className="mt-2 text-sm text-danger-300"
+                >
+                  {incompleteNotice}
+                </p>
+              )}
             </>
           ) : showLoading ? (
             <div
@@ -529,11 +550,7 @@ export const Message = ({
                 // a blank bubble with no trace of what happened.
                 Boolean(message.metadata?.error)) ? (
             <p data-testid="message-error" className="text-danger-400">
-              {message.metadata?.error?.code === "timeout"
-                ? "The model did not answer in time. It may be warming up: retry in a moment."
-                : message.metadata?.error?.code === "empty_answer"
-                  ? "The model returned an empty answer. Retry in a moment."
-                  : "Something went wrong! Retry please your request."}
+              {generationErrorText(message.metadata?.error)}
             </p>
           ) : null}
         </div>

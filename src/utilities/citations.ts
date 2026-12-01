@@ -91,6 +91,22 @@ const STRING_FIELDS = [
 const OBJECT_FIELDS = ["locator", "open", "meta", "file"] as const;
 
 /**
+ * Fields the backend sends as null on purpose: `slug` is null for the user's
+ * own files ("My collections", "This conversation"). Null means absent there,
+ * so it is dropped before the check below instead of dropping the source.
+ */
+const NULLABLE_FIELDS = ["slug"] as const;
+
+const withoutNullFields = (value: unknown): unknown => {
+  if (!isRecord(value) || !NULLABLE_FIELDS.some((key) => value[key] === null)) return value;
+  const out = { ...value };
+  for (const key of NULLABLE_FIELDS) {
+    if (out[key] === null) delete out[key];
+  }
+  return out;
+};
+
+/**
  * A descriptor the UI can draw: string id and title, every known text field a
  * string when present, every known object field an object, a file name a
  * string. Anything else drops the source rather than crash the message.
@@ -122,7 +138,8 @@ const cleanHighlight = (value: unknown): [number, number][] | undefined =>
 export const normalizeCitations = (raw: unknown): Citation[] => {
   if (!Array.isArray(raw)) return [];
   const out: Citation[] = [];
-  for (const entry of raw) {
+  for (const item of raw) {
+    const entry = withoutNullFields(item);
     if (!isSource(entry)) continue;
     const n = entry.n;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1) continue;
@@ -140,6 +157,7 @@ export const normalizeCitations = (raw: unknown): Citation[] => {
 export const normalizeRetrieved = (raw: unknown): RetrievedSource[] =>
   Array.isArray(raw)
     ? raw
+        .map(withoutNullFields)
         .filter(isSource)
         .map((entry) => ({ ...(entry as unknown as RetrievedSource), highlight: cleanHighlight(entry.highlight) }))
     : [];
