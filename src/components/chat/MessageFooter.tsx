@@ -90,6 +90,18 @@ function getFallbackModelLabel(
   );
 }
 
+/**
+ * "claude-sonnet-5 failed: 400: `temperature` is deprecated…": why the chosen
+ * model did not answer, when the fallback did. Null without a stored reason.
+ */
+export function fallbackReasonText(message: MessageType): string | null {
+  const prompts = message.metadata?.prompts;
+  const reason = prompts?.fallback_reason?.trim();
+  if (!reason) return null;
+  const failed = prompts?.custom_model_name || prompts?.custom_model_display_name || "The selected model";
+  return `${failed} failed: ${reason}`;
+}
+
 function getAnsweredByLabel(
   message: MessageType,
   models?: ModelListResponse,
@@ -448,6 +460,8 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
   const answeredByLabel = ANSWERED_BY_ENABLED
     ? getAnsweredByLabel(message, models)
     : undefined;
+  const usedFallback = message.metadata?.prompts?.used_fallback_llm === true;
+  const failedModelNotice = usedFallback ? fallbackReasonText(message) : null;
 
   return (
     <div>
@@ -558,9 +572,17 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
                 Answered by: {answeredByLabel}
                 {message?.metadata?.generated_model_name &&
                   ` (${message.metadata.generated_model_name})`}
+                {/* The custom model's id names who answered only when it did:
+                    after a fallback it is the model that failed. */}
                 {message?.metadata?.prompts?.custom_model_name &&
                   !message?.metadata?.generated_model_name &&
+                  !usedFallback &&
                   ` (${message.metadata.prompts.custom_model_name})`}
+                {failedModelNotice && (
+                  <span data-testid="fallback-reason" className="block text-danger-400">
+                    {failedModelNotice}
+                  </span>
+                )}
               </div>
             )}
           </div>

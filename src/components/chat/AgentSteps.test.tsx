@@ -176,6 +176,28 @@ describe("AgentSteps block", () => {
     expect(html).not.toContain('data-testid="agent-steps-retry"');
   });
 
+  it("shows why the model failed under the switch", () => {
+    const html = renderToStaticMarkup(
+      <AgentSteps
+        activity={[
+          done({
+            id: "m1",
+            label: "Switched to fallback",
+            kind: "model_fallback",
+            modelTo: "fallback",
+            fallbackReason: "agent_error",
+            fallbackDetail: "400: `temperature` is deprecated for this model.",
+          }),
+        ]}
+        live
+        answerStarted={false}
+      />,
+    );
+    expect(html).toContain("Switched to fallback: model error");
+    expect(html).toContain('data-testid="agent-step-fallback-detail"');
+    expect(html).toContain("400: `temperature` is deprecated for this model.");
+  });
+
 });
 
 // A successful run as the enriched backend frames persist it (feat/agent-step-frames):

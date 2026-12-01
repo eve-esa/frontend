@@ -358,6 +358,7 @@ export const rowsFromActivity = (
         ...emptyRow(entry.id ?? `live-switch-${index}`),
         kind: "model_switch",
         title: switchTitle(entry.modelTo ?? "another model", entry.fallbackReason ?? null),
+        preview: entry.fallbackDetail ?? null,
         server: null,
         skillName: null,
         plan: null,

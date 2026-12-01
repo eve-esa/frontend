@@ -754,6 +754,11 @@ const ModelSwitchRow = ({ row }: { row: AgentStepRow }) => (
       <FontAwesomeIcon icon={faRightLeft} aria-hidden className="size-3" />
     </span>
     <span>{row.title}</span>
+    {row.preview && (
+      <span data-testid="agent-step-fallback-detail" className="block text-danger-300 [overflow-wrap:anywhere]">
+        {row.preview}
+      </span>
+    )}
   </li>
 );
 
