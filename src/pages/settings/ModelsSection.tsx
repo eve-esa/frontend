@@ -39,7 +39,7 @@ const ModelForm = ({
     initialEditing: editing,
     onDone,
   });
-  const { isSelectOpen, isPending } = modelForm;
+  const { isSelectOpen, isPending, canSubmit } = modelForm;
 
   useEffect(() => {
     onSelectOpenChange(isSelectOpen);
@@ -66,7 +66,7 @@ const ModelForm = ({
           type="submit"
           size="md"
           data-testid="settings-models-save"
-          disabled={isPending}
+          disabled={isPending || !canSubmit}
         >
           {editing ? "Save changes" : "Add model"}
         </Button>
@@ -141,7 +141,7 @@ export const ModelsSection = () => {
                     <div className="min-w-0">
                       <p className="font-medium">{model.display_name}</p>
                       <p className="truncate text-sm text-natural-200">
-                        {model.provider_display_name}: {model.model_display_name}
+                        {model.provider_display_name}, {model.model_name}
                       </p>
                     </div>
                     <div className="flex shrink-0 gap-2">

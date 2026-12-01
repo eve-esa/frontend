@@ -30,6 +30,7 @@ vi.mock("@/services/useListModels", () => ({
   useListModels: () => ({ data: { providers: [], custom: [model] } }),
 }));
 vi.mock("@/services/useCustomModels", () => ({
+  useAvailableCustomModels: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
   useCreateCustomModel: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateCustomModel: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteCustomModel: () => ({ mutate: deleteMutate, isPending: false }),

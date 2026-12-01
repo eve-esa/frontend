@@ -297,10 +297,31 @@ export type PlatformModel = {
   description?: string | null;
 };
 
-export type ProviderCatalogModel = {
+/** What the backend knows about a model, each field absent or null when unknown. */
+export type ModelMetadata = {
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  input_cost_per_mtok?: number | null;
+  output_cost_per_mtok?: number | null;
+  reasoning?: boolean | null;
+  tool_call?: boolean | null;
+  vision?: boolean | null;
+};
+
+export type ProviderCatalogModel = ModelMetadata & {
   id: string;
   display_name: string;
   model_name: string;
+};
+
+/** One model the provider lists for a key (`POST /users/custom-models/available`). */
+export type AvailableModel = ModelMetadata & {
+  model_name: string;
+  display_name: string;
+};
+
+export type AvailableModelsResponse = {
+  models: AvailableModel[];
 };
 
 export type ProviderCatalog = {
