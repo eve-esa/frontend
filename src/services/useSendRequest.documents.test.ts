@@ -124,7 +124,7 @@ describe("a turn sent with conversation documents", () => {
     const { options } = await load();
     const sent = { documents: [PAPER], jobId: null, skipped: [] };
     await options.onMutate(variables(sent));
-    expect(lastMessage()?.pre_answer_notices).toBeUndefined();
+    expect(lastMessage()?.reading_documents).toBeUndefined();
 
     await options.mutationFn(variables(sent));
 
@@ -148,7 +148,7 @@ describe("a turn sent with conversation documents", () => {
     expect(sentPayload().document_ids).toBeUndefined();
     const last = lastMessage();
     expect(last?.attachments ?? []).toEqual([]);
-    expect(last?.pre_answer_notices).toEqual([]);
+    expect(last?.reading_documents).toBeUndefined();
   });
 
   it("drops only the file a done job lost, from its per-document states", async () => {

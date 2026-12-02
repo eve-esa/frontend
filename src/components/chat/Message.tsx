@@ -164,6 +164,7 @@ export const Message = ({
     (isSending ||
       isRunning ||
       Boolean(message.pre_answer_notices?.length) ||
+      Boolean(message.reading_documents) ||
       showToolActivity ||
       showSummarizing);
   const persistKey = `${message.conversation_id ?? ""}:${String(
@@ -509,6 +510,18 @@ export const Message = ({
               data-testid="message-loading"
               className="flex flex-col gap-2 text-natural-600"
             >
+              {message.reading_documents ? (
+                // Shown under the steps block too: before the stream starts
+                // the block can only say "Working", and the wait for the
+                // documents to be read can take minutes.
+                <div
+                  data-testid="message-reading-documents"
+                  role="status"
+                  className="mb-2 text-base font-bold text-natural-50 animate-pulse"
+                >
+                  {message.reading_documents}
+                </div>
+              ) : null}
               {!stepsBlockLive && message.pre_answer_notices?.length ? (
                 <div className="mb-2 space-y-1">
                   {message.pre_answer_notices.map((notice, idx) => (
@@ -524,6 +537,7 @@ export const Message = ({
               {showSummarizing && !stepsBlockLive && <SummarizingIndicator />}
               {showToolChips && <ToolActivityBar activity={toolActivity} />}
               {(stepsBlockLive || !message.pre_answer_notices?.length) &&
+                !message.reading_documents &&
                 !showToolActivity &&
                 !showSummarizing && (
                   <>
@@ -545,7 +559,7 @@ export const Message = ({
           ) : !message.output &&
             !isSending &&
             (isLastMessage
-              ? !message.pre_answer_notices?.length
+              ? !message.pre_answer_notices?.length && !message.reading_documents
               : // A failed turn the user moved past would otherwise render as
                 // a blank bubble with no trace of what happened.
                 Boolean(message.metadata?.error)) ? (

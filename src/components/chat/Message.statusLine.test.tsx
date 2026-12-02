@@ -79,3 +79,25 @@ describe("one status line on the streaming turn", () => {
     expect(html).not.toContain('data-testid="agent-steps"');
   });
 });
+
+describe("the wait for documents sent with the turn", () => {
+  const reading = "Reading paper.pdf. Your question is answered once it is ready…";
+
+  it("agentic: shows under the steps block, which can only say Working before the stream", async () => {
+    const html = await render(true, live({ pre_answer_notices: undefined, reading_documents: reading }));
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).toMatch(/data-testid="message-reading-documents" role="status"[^>]*>Reading paper\.pdf/);
+  });
+
+  it("classic and steps off: shows too", async () => {
+    for (const [agentic, steps] of [[false, true], [true, false]] as const) {
+      const html = await render(agentic, live({ pre_answer_notices: undefined, reading_documents: reading }), steps);
+      expect(html).toContain('data-testid="message-reading-documents"');
+    }
+  });
+
+  it("is gone once the documents are read", async () => {
+    const html = await render(true, live({ pre_answer_notices: undefined }));
+    expect(html).not.toContain('data-testid="message-reading-documents"');
+  });
+});

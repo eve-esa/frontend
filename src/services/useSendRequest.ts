@@ -199,7 +199,7 @@ export const waitForSentDocuments = async (
   const dropped = new Set(failed.map((f) => f.id));
   updateLastTempMessage(queryClient, conversationId, (msg) => ({
     ...msg,
-    pre_answer_notices: [],
+    reading_documents: undefined,
     attachments: dropped.size
       ? (msg.attachments ?? []).filter((a) => !dropped.has(a.id ?? a.document_id ?? ""))
       : msg.attachments,
@@ -576,7 +576,7 @@ export const useSendRequest = (conversationId?: string) => {
         // Only a background job is waited for: documents parsed during the
         // upload are ready already.
         ...(newMessage.sentDocuments?.jobId
-          ? { pre_answer_notices: [readingNotice(newMessage.sentDocuments)] }
+          ? { reading_documents: readingNotice(newMessage.sentDocuments) }
           : {}),
       };
 
