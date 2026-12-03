@@ -4,7 +4,7 @@ import api from "./axios";
 
 /** Files the backend parses into a conversation's documents. */
 export const CONVERSATION_DOCUMENT_EXTENSIONS = [".pdf", ".txt", ".md"];
-export const MAX_CONVERSATION_DOCUMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_CONVERSATION_DOCUMENT_BYTES = 100 * 1024 * 1024;
 
 export const isConversationDocument = (file: File): boolean => {
   const name = file.name.toLowerCase();

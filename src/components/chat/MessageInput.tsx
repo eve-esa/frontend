@@ -242,7 +242,9 @@ export const MessageInput = ({
   const stageDocuments = useCallback((files: File[]) => {
     const fitting = files.filter((file) => {
       if (file.size <= MAX_CONVERSATION_DOCUMENT_BYTES) return true;
-      toast.error(`${file.name}: file exceeds 10 MB`);
+      toast.error(
+        `${file.name}: file exceeds ${MAX_CONVERSATION_DOCUMENT_BYTES / (1024 * 1024)} MB`,
+      );
       return false;
     });
     setStagedDocuments((prev) => [
