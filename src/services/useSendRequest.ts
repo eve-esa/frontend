@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { CitationMetadata } from "@/utilities/citations";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MUTATION_KEYS, QUERY_KEYS } from "./keys";
 import { toast } from "sonner";
 import type { AdvancedSettingsValidation } from "@/utilities/advancedSettingsSchema";
@@ -51,6 +51,12 @@ import {
 import type { MessagePipeline } from "@/utilities/messageEndpoint";
 import { shouldToastStreamError } from "@/utilities/streamError";
 import {
+  documentOutcomes,
+  JOB_ERROR_MESSAGES,
+  type SentDocuments,
+} from "./useConversationDocuments";
+import { DocumentWaitCanceled, waitForIngestJob } from "./documentWait";
+import {
   forgetStoppedPartialsFrom,
   rememberStoppedPartial,
 } from "@/utilities/stoppedPartials";
@@ -91,6 +97,8 @@ type SendRequestProps = {
   modelSelection?: ModelSelection;
   models?: ModelListResponse;
   attachments?: ImageAttachment[];
+  /** Conversation documents uploaded with this message, and their ingest job. */
+  sentDocuments?: SentDocuments;
 };
 
 
@@ -126,7 +134,8 @@ export const sendRequest = async ({
   modelSelection,
   models,
   attachments,
-}: SendRequestProps) => {
+  documentIds,
+}: SendRequestProps & { documentIds?: string[] }) => {
   const { url, payload } = buildMessageRequest({
     conversationId,
     mode: "sync",
@@ -138,10 +147,64 @@ export const sendRequest = async ({
     modelSelection,
     models,
     attachments,
+    documentIds,
   });
   const response = await api.post<CreateMessageResponse>(url, payload);
   rememberStorageQuota(conversationId, response.data as Record<string, unknown>);
   return mapCreateMessageResponse(response.data);
+};
+
+const documentLabel = (sent: SentDocuments) =>
+  sent.documents.length === 1
+    ? sent.documents[0].filename
+    : `${sent.documents.length} documents`;
+
+const readingNotice = (sent: SentDocuments) =>
+  `Reading ${documentLabel(sent)}. Your question is answered once it is ready…`;
+
+const jobErrorMessage = (code: string) =>
+  JOB_ERROR_MESSAGES[code] ?? JOB_ERROR_MESSAGES.document_ingest_failed;
+
+/**
+ * Hold the turn until the documents sent with it are parsed and embedded, so
+ * the answer can search them. Returns the ids of the ready documents to put on
+ * the message. A failed document (a failed job, or one a finished job
+ * dropped) gets a toast with its reason, loses its chip, and the question is
+ * answered without it. Without a job (parsed during the upload) nothing waits.
+ */
+export const waitForSentDocuments = async (
+  queryClient: QueryClient,
+  conversationId: string | undefined,
+  sent: SentDocuments | undefined,
+): Promise<string[] | undefined> => {
+  if (!sent || !conversationId) return undefined;
+  const ids = sent.documents.map((doc) => doc.id);
+  if (sent.skipped?.length) {
+    toast.error(
+      `${sent.skipped.join(", ")}: ${jobErrorMessage("document_unreadable")} Answering without it.`,
+    );
+  }
+  if (!sent.jobId) return ids.length ? ids : undefined;
+
+  const job = await waitForIngestJob(conversationId, sent.jobId);
+  const { ready, failed } = documentOutcomes(job, ids);
+  if (failed.length) {
+    const names = new Map(sent.documents.map((doc) => [doc.id, doc.filename]));
+    const label =
+      failed.length === sent.documents.length
+        ? documentLabel(sent)
+        : failed.map((f) => names.get(f.id) ?? f.id).join(", ");
+    toast.error(`${label}: ${jobErrorMessage(failed[0].code)} Answering without it.`);
+  }
+  const dropped = new Set(failed.map((f) => f.id));
+  updateLastTempMessage(queryClient, conversationId, (msg) => ({
+    ...msg,
+    reading_documents: undefined,
+    attachments: dropped.size
+      ? (msg.attachments ?? []).filter((a) => !dropped.has(a.id ?? a.document_id ?? ""))
+      : msg.attachments,
+  }));
+  return ready.length ? ready : undefined;
 };
 
 export const useSendRequest = (conversationId?: string) => {
@@ -159,7 +222,13 @@ export const useSendRequest = (conversationId?: string) => {
       modelSelection,
       models,
       attachments,
+      sentDocuments,
     }: SendRequestProps) => {
+      const documentIds = await waitForSentDocuments(
+        queryClient,
+        conversationId,
+        sentDocuments,
+      );
       const cachedModels =
         models ??
         queryClient.getQueryData<ModelListResponse>([QUERY_KEYS.models]);
@@ -178,6 +247,7 @@ export const useSendRequest = (conversationId?: string) => {
         modelSelection,
         models: cachedModels,
         attachments,
+        documentIds,
       });
 
       // Everything the stream has painted into the bubble so far. Declared
@@ -200,6 +270,7 @@ export const useSendRequest = (conversationId?: string) => {
             modelSelection,
             models: cachedModels,
             attachments,
+            documentIds,
           }),
         );
       }
@@ -498,7 +569,15 @@ export const useSendRequest = (conversationId?: string) => {
         documents: [],
         use_rag: false,
         metadata: {},
-        attachments: newMessage.attachments,
+        attachments: [
+          ...(newMessage.attachments ?? []),
+          ...(newMessage.sentDocuments?.documents ?? []),
+        ],
+        // Only a background job is waited for: documents parsed during the
+        // upload are ready already.
+        ...(newMessage.sentDocuments?.jobId
+          ? { reading_documents: readingNotice(newMessage.sentDocuments) }
+          : {}),
       };
 
       if (previousData) {
@@ -535,6 +614,36 @@ export const useSendRequest = (conversationId?: string) => {
       const watchdogTimedOut = consumeWatchdogTimeoutFlag();
       const userSuppressed = consumeSuppressToastFlag();
 
+      if (error instanceof DocumentWaitCanceled) {
+        // Stopped while the documents were still processing: nothing reached
+        // the model, so the turn is dropped and the text goes back to the
+        // composer (through the busy draft it already takes, with no notice).
+        // The documents stay attached to the conversation and keep
+        // processing; the next question searches them once they are ready.
+        queryClient.setQueryData<ChaMessageType>(
+          [QUERY_KEYS.conversation, conversationId],
+          (oldData) =>
+            oldData
+              ? {
+                  ...oldData,
+                  messages: (oldData.messages ?? []).filter(
+                    (msg: MessageType) => !msg.id?.startsWith("temp-"),
+                  ),
+                }
+              : oldData,
+        );
+        setBusyNotice({
+          conversationId: conversationId ?? "",
+          phase: "canceled",
+          draft: variables
+            ? { text: variables.query, attachments: variables.attachments }
+            : null,
+        });
+        toast.info(
+          "Question not sent. The documents keep processing; ask again when you are ready.",
+        );
+        return;
+      }
       if (isServiceBusyError(error)) {
         // The backend refused before persisting anything: drop the optimistic
         // turn and hand the text back to the composer instead of painting a

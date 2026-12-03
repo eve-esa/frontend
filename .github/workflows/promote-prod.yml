@@ -111,6 +111,7 @@ jobs:
               "FEATURE_TOOLKITS": "${{ vars.FEATURE_TOOLKITS }}",
               "FEATURE_PRIVATE_COLLECTIONS": "${{ vars.FEATURE_PRIVATE_COLLECTIONS }}",
               "FEATURE_ATTACHMENTS": "${{ vars.FEATURE_ATTACHMENTS }}",
+              "FEATURE_CONVERSATION_DOCUMENTS": "${{ vars.FEATURE_CONVERSATION_DOCUMENTS }}",
               "FEATURE_ANSWERED_BY": "${{ vars.FEATURE_ANSWERED_BY }}",
               "FEATURE_BETA_BADGE": "${{ vars.FEATURE_BETA_BADGE }}",
               "FEATURE_WELCOME_DIALOG": "${{ vars.FEATURE_WELCOME_DIALOG }}",

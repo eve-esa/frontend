@@ -163,6 +163,11 @@ export type MessageType = {
   } | null;
   // Transient notices to show before the final answer while streaming
   pre_answer_notices?: string[];
+  // "Reading paper.pdf…" while the documents sent with this turn are parsed,
+  // before the stream starts. Its own field, not a pre-answer notice: the
+  // agent steps block replaces those notices, and this wait must still show.
+  // Exists only on the optimistic temp message; never persisted.
+  reading_documents?: string;
   // Live MCP tool activity for the streaming turn (agentic pipeline only).
   // Exists only on the optimistic temp message; never persisted.
   tool_activity?: ToolActivityEntry[];
@@ -423,6 +428,8 @@ export type ImageAttachment = {
 export type RawMessageAttachment = {
   id?: string;
   image_id?: string;
+  /** Set on the chip of a conversation document sent with the message. */
+  document_id?: string;
   url: string;
   filename: string;
   content_type: string;

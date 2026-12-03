@@ -1,0 +1,83 @@
+import { isAxiosError } from "axios";
+import { fetchIngestJob, type IngestJob } from "./useConversationDocuments";
+
+/**
+ * A chat turn sent with new documents waits here until the background job has
+ * parsed and embedded them, so the answer can search them. One wait per
+ * conversation; Stop cancels it before anything reaches the model.
+ */
+
+export const POLL_MS = 3000;
+// A poll that fails on the server or the network backs off up to this.
+export const MAX_BACKOFF_MS = 30_000;
+// The backend owns the deadline: it fails a job with no parser result after
+// PARSE_TIMEOUT_SECONDS (60 min). This is only a safety net just above it.
+export const MAX_WAIT_MS = 65 * 60 * 1000;
+
+const waits = new Map<string, { canceled: boolean }>();
+
+export class DocumentWaitCanceled extends Error {
+  constructor() {
+    super("Document wait canceled");
+    this.name = "DocumentWaitCanceled";
+  }
+}
+
+export const isDocumentWaitActive = (conversationId: string) =>
+  waits.has(conversationId);
+
+export const cancelDocumentWait = (conversationId: string) => {
+  const wait = waits.get(conversationId);
+  if (wait) wait.canceled = true;
+};
+
+const pause = (ms: number, wait: { canceled: boolean }) =>
+  new Promise<void>((resolve) => {
+    const started = Date.now();
+    const tick = () => {
+      if (wait.canceled || Date.now() - started >= ms) resolve();
+      else setTimeout(tick, 200);
+    };
+    tick();
+  });
+
+const failedJob = (jobId: string): IngestJob => ({
+  job_id: jobId,
+  status: "failed",
+  error_code: "document_ingest_failed",
+});
+
+/**
+ * Resolves with the finished job (done or failed); throws DocumentWaitCanceled
+ * on Stop. A 4xx (the job is gone or not ours) ends the wait as failed at
+ * once; a 5xx or a network error is retried with a growing delay.
+ */
+export const waitForIngestJob = async (
+  conversationId: string,
+  jobId: string,
+): Promise<IngestJob> => {
+  const wait = { canceled: false };
+  waits.set(conversationId, wait);
+  const started = Date.now();
+  let delay = POLL_MS;
+  try {
+    for (;;) {
+      if (wait.canceled) throw new DocumentWaitCanceled();
+      try {
+        const job = await fetchIngestJob(jobId);
+        if (job.status === "done" || job.status === "failed") return job;
+        delay = POLL_MS;
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        if (status !== undefined && status >= 400 && status < 500) {
+          return failedJob(jobId);
+        }
+        delay = Math.min(delay * 2, MAX_BACKOFF_MS);
+      }
+      if (Date.now() - started > MAX_WAIT_MS) return failedJob(jobId);
+      await pause(delay, wait);
+    }
+  } finally {
+    if (waits.get(conversationId) === wait) waits.delete(conversationId);
+  }
+};
