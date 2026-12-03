@@ -16,6 +16,13 @@ Release and promotes staging. Production is promoted from there by an explicit d
 The "Pilot history" section at the bottom predates this repository's version series: no tag was ever
 cut for it. The released tags start at `v0.0.1`.
 
+## [1.5.0](https://github.com/eve-esa/frontend/compare/v1.4.0...v1.5.0) (2026-12-03)
+
+
+### Added
+
+* **chat:** attach documents to a conversation and wait until they are read ([#231](https://github.com/eve-esa/frontend/issues/231)) ([c6a1755](https://github.com/eve-esa/frontend/commit/c6a17551d446f924ff5adcc6742811bc6b2f010b))
+
 ## [1.4.0](https://github.com/eve-esa/frontend/compare/v1.3.2...v1.4.0) (2026-12-01)
 
 
