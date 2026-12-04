@@ -38,52 +38,83 @@ export const JOB_ERROR_MESSAGES: Record<string, string> = {
     "Reading documents is not available right now. Try again later.",
 };
 
+/** The background job of one upload request and the documents it processes. */
+export type SentJob = { jobId: string; documentIds: string[] };
+
 /**
- * Documents sent with a message: their chips, and the job that processes them.
- * ``jobId`` is null when the backend parsed them during the upload (201, its
- * background ingest off): they are ready, nothing to wait for. ``skipped``:
- * files that upload could not read.
+ * Documents sent with a message: their chips, and the jobs that process them.
+ * Each file goes up in its own request, so each has its own job. A file the
+ * backend parsed during the upload (201, background ingest off) has no job:
+ * it is ready, nothing to wait for. ``skipped``: files that upload could not
+ * read.
  */
 export type SentDocuments = {
   documents: ImageAttachment[];
-  jobId: string | null;
+  jobs: SentJob[];
   skipped?: string[];
 };
 
+export type UploadOptions = {
+  /** Stop: aborts the request in flight; files not sent yet are not sent. */
+  signal?: AbortSignal;
+  /** *file*'s request starts (one at a time, in order). */
+  onStart?: (file: File) => void;
+  /** Share of *file* sent so far, 0 to 1. */
+  onProgress?: (file: File, fraction: number) => void;
+  /** The backend stored *file* as these documents. */
+  onUploaded?: (file: File, documents: ImageAttachment[]) => void;
+};
+
 /**
- * Upload files as documents of a conversation. With background ingest the
- * backend stores them and queues one job (202) the chat turn waits for;
- * without it, it parses them during the request (201, no job id).
+ * Upload files as documents of a conversation, one request per file. A file
+ * can be 100 MB: one request each keeps a request well inside the edge's
+ * timeout, lets each chip show its own progress, and lets Stop abort the one
+ * in flight. With background ingest the backend stores each file and queues
+ * a job (202) the chat turn waits for; without it, it parses the file during
+ * the request (201, no job id).
  */
 export const uploadConversationDocuments = async (
   conversationId: string,
   files: File[],
+  { signal, onStart, onProgress, onUploaded }: UploadOptions = {},
 ): Promise<SentDocuments> => {
-  const formData = new FormData();
-  files.forEach((file) => formData.append("files", file));
-  const { data } = await api.post(
-    `/conversations/${conversationId}/documents`,
-    formData,
-    { headers: { "Content-Type": "multipart/form-data" } },
-  );
-  const sizes = new Map(files.map((file) => [file.name, file.size]));
-  const documents = (data.documents ?? []).map(
-    (doc: { document_id: string; name: string }): ImageAttachment => {
-      const extension = doc.name.split(".").pop()?.toLowerCase() ?? "";
-      return {
-        id: doc.document_id,
-        url: `/conversations/${conversationId}/documents/${doc.document_id}/file`,
-        filename: doc.name,
-        content_type: CONTENT_TYPES[extension] ?? "application/octet-stream",
-        size: sizes.get(doc.name),
-      };
-    },
-  );
-  return {
-    documents,
-    jobId: typeof data.job_id === "string" && data.job_id ? data.job_id : null,
-    skipped: Array.isArray(data.skipped) ? data.skipped : [],
-  };
+  const sent: SentDocuments = { documents: [], jobs: [], skipped: [] };
+  for (const file of files) {
+    onStart?.(file);
+    const formData = new FormData();
+    formData.append("files", file);
+    const { data } = await api.post(`/conversations/${conversationId}/documents`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      signal,
+      onUploadProgress: (event) => {
+        if (event.total) onProgress?.(file, Math.min(1, event.loaded / event.total));
+      },
+    });
+    const documents = (data.documents ?? []).map(
+      (doc: { document_id: string; name: string | null }): ImageAttachment => {
+        // The 201 body reads the row's name, which can be null: a good upload must not fail here.
+        const name = doc.name ?? file.name;
+        const extension = name.split(".").pop()?.toLowerCase() ?? "";
+        return {
+          id: doc.document_id,
+          url: `/conversations/${conversationId}/documents/${doc.document_id}/file`,
+          filename: name,
+          content_type: CONTENT_TYPES[extension] ?? "application/octet-stream",
+          size: file.size,
+        };
+      },
+    );
+    onUploaded?.(file, documents);
+    sent.documents.push(...documents);
+    if (typeof data.job_id === "string" && data.job_id) {
+      sent.jobs.push({
+        jobId: data.job_id,
+        documentIds: documents.map((doc: ImageAttachment) => doc.id),
+      });
+    }
+    if (Array.isArray(data.skipped)) sent.skipped?.push(...data.skipped);
+  }
+  return sent;
 };
 
 /** One document of an ingest job, as GET /document-ingest-jobs/{id} reports it. */

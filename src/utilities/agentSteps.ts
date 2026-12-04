@@ -27,6 +27,11 @@ export type AgentStepKind =
   | "agent"
   /** Three or more consecutive calls of one tool folded into one row. */
   | "group"
+  /**
+   * A document sent with the turn: its upload ("Uploading paper.pdf · 42%")
+   * and its parse ("Reading paper.pdf"), before the model runs. Live only.
+   */
+  | "document"
   | "other";
 
 /** `stopped`: cut by a Stop (`cancelled`); `not_run`: asked for, never run (contract 2.2). */
@@ -199,6 +204,10 @@ export const classifyTool = (input: {
   const tool = input.tool;
   const query =
     input.query ?? argString(input.args, "query", "description", "q") ?? null;
+  if (input.kind === "document") {
+    // The title is the whole line, in the tense of the row's state.
+    return { kind: "document", title: input.label ?? "Document", server: null, skillName: null, plan: null, query: null };
+  }
   const skillName = input.skillName ?? skillNameFromArgs(tool, input.args);
   if (input.kind === "skill" || skillName) {
     const name = skillName ?? tool ?? "skill";
@@ -899,6 +908,33 @@ export const buildStepsFromTrace = (
   );
 };
 
+/** A conversation document a saved message was sent with (its stored attachment). */
+export type SentDocumentStep = { filename: string; pages?: number | null; parse_seconds?: number | null };
+
+/**
+ * The document steps of a saved message: what "Uploading" and "Reading" ended
+ * as while it ran ("Uploaded paper.pdf", "Read paper.pdf · 7 pages"), rebuilt
+ * from the documents it was stored with. The trace has only the model's steps.
+ */
+export const documentStepRows = (documents: readonly SentDocumentStep[]): AgentStepRow[] =>
+  rowsFromActivity(
+    documents.flatMap((doc, i) => [
+      { id: `document-upload-${i}`, kind: "document", label: `Uploaded ${doc.filename}`, state: "done" as const, status: "ok" as const },
+      {
+        id: `document-read-${i}`,
+        kind: "document",
+        label: `Read ${doc.filename}${doc.pages ? ` · ${doc.pages} ${doc.pages === 1 ? "page" : "pages"}` : ""}`,
+        state: "done" as const,
+        status: "ok" as const,
+        ...(typeof doc.parse_seconds === "number" ? { durationMs: doc.parse_seconds * 1000 } : {}),
+      },
+    ]),
+  );
+
+/** *view* with the document steps of a saved message first. */
+export const withDocumentSteps = (view: AgentStepsView, documents: readonly SentDocumentStep[]): AgentStepsView =>
+  documents.length ? summarizeRows([...documentStepRows(documents), ...view.rows], view.totalS) : view;
+
 export const buildStepsFromActivity = (
   activity: readonly ToolActivityEntry[] | null | undefined,
   opts: { stopped?: boolean; totalS?: number | null } = {},
@@ -1187,6 +1223,7 @@ export const activityOf = (row: AgentStepRow): string => {
   // One name for the retrieval step live, folded and expanded (decision 0007);
   // the collections it searched are on the step's meta line.
   if (row.kind === "reasoning") return "Thinking";
+  if (row.kind === "document") return row.title;
   if (isKnowledgeBaseTool(row.tool, row.server)) return `Searching ${EVE_SOURCES_LABEL}`;
   if (row.kind === "skill") return `Reading skill ${row.skillName ?? row.title}`;
   if (row.kind === "plan") return "Planning";
