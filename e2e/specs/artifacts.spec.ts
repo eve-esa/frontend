@@ -173,10 +173,6 @@ test.describe("artifacts and the image lightbox @dev", () => {
     test.setTimeout(300_000);
     const config = await chat.servedConfig();
     test.skip(
-      !flagOn(config, "FEATURE_AGENTIC_CHAT", true),
-      "FEATURE_AGENTIC_CHAT is off in the served config: no tool can run",
-    );
-    test.skip(
       !flagOn(config, "FEATURE_TOOLKITS", false),
       "FEATURE_TOOLKITS is off: the turn always sends the default toolkit, never dummy_image",
     );

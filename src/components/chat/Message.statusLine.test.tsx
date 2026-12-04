@@ -73,10 +73,11 @@ describe("one status line on the streaming turn", () => {
     expect(html).toContain('data-testid="tool-chip"');
   });
 
-  it("classic: the streamed notice stays and no steps block shows", async () => {
+  it("the old FEATURE_AGENTIC_CHAT=false: the turn is agentic, the steps block shows", async () => {
+    // The classic routes are gone, so the flag no longer picks the classic bubble.
     const html = await render(false, live({ pre_answer_notices: ["Retrieving relevant documents"] }));
-    expect(html).toContain("Retrieving relevant documents");
-    expect(html).not.toContain('data-testid="agent-steps"');
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).not.toContain(">Retrieving relevant documents<");
   });
 });
 

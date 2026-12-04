@@ -40,7 +40,6 @@ const mount = async (agentSteps: boolean, props: { isRunning?: boolean } = { isR
   blankBuildTimeEnv();
   vi.resetModules();
   (window as unknown as { __EVE_CONFIG__: Record<string, string> }).__EVE_CONFIG__ = {
-    FEATURE_AGENTIC_CHAT: "true",
     FEATURE_AGENT_STEPS: agentSteps ? "true" : "false",
   };
   const { Message } = await import("./Message");

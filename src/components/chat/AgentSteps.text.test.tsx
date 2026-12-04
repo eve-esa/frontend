@@ -210,7 +210,6 @@ describe("Generation stopped under the block", () => {
   const load = async (agentSteps: boolean) => {
     blankBuildTimeEnv();
     (window as { __EVE_CONFIG__?: Record<string, string> }).__EVE_CONFIG__ = {
-      FEATURE_AGENTIC_CHAT: "true",
       FEATURE_AGENT_STEPS: agentSteps ? "true" : "false",
     };
     return (await import("./Message")).Message;

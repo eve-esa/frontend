@@ -43,7 +43,6 @@ const turn = (overrides: Partial<MessageType> = {}): MessageType =>
 /** Flags through the build-time env: jsdom has a window without `__EVE_CONFIG__`. */
 const loadMessage = async (citations: boolean) => {
   blankBuildTimeEnv();
-  vi.stubEnv("VITE_FEATURE_AGENTIC_CHAT", "true");
   vi.stubEnv("VITE_FEATURE_AGENT_STEPS", "true");
   vi.stubEnv("VITE_FEATURE_INLINE_CITATIONS", citations ? "true" : "false");
   return (await import("./Message")).Message;
