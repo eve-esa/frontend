@@ -33,6 +33,7 @@ import { prefetchTokenUsage } from "@/services/useTokenUsage";
 import { useListModels } from "@/services/useListModels";
 import { MOBILE_COMPOSER_ENABLED } from "@/utilities/features";
 import type { SentDocuments } from "@/services/useConversationDocuments";
+import { takePendingDocuments } from "@/services/pendingDocuments";
 
 export const Chat = () => {
   const navigate = useNavigate();
@@ -121,6 +122,7 @@ export const Chat = () => {
       input: string,
       attachments?: ImageAttachment[],
       sentDocuments?: SentDocuments,
+      documentFiles?: File[],
     ) => {
       if (!conversationId) return;
 
@@ -138,6 +140,7 @@ export const Chat = () => {
         models,
         attachments,
         sentDocuments,
+        documentFiles,
       });
     },
     [sendRequest, conversationId, models],
@@ -152,9 +155,11 @@ export const Chat = () => {
         draftMessage.input,
         draftMessage.attachments,
         draftMessage.sentDocuments,
+        // A new chat's staged documents: they wait in memory for this send.
+        conversationId ? takePendingDocuments(conversationId) : undefined,
       );
     }
-  }, [draftMessage, isMutating, handleSendRequest]);
+  }, [draftMessage, isMutating, handleSendRequest, conversationId]);
 
   const { mutate: retryRequest } = useRetry({
     message_id: messages?.[messages.length - 1]?.id,

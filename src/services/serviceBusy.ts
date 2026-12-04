@@ -137,6 +137,8 @@ export const isServiceBusyError = (error: unknown): error is ServiceBusyError =>
 export type BusyDraft = {
   text: string;
   attachments?: ImageAttachment[];
+  /** Documents of the turn that were not uploaded yet: staged again in the composer. */
+  documents?: File[];
 };
 
 // waiting: countdown before the one retry. stopped: the retry was refused too,

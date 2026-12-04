@@ -64,14 +64,13 @@ import {
 } from "@/types";
 import { generatePath, useNavigate, useParams } from "react-router-dom";
 import { settingsPath } from "@/pages/settings/sections";
-import api from "@/services/axios";
 import {
   documentErrorMessage,
   isConversationDocument,
   MAX_CONVERSATION_DOCUMENT_BYTES,
   type SentDocuments,
-  uploadConversationDocuments,
 } from "@/services/useConversationDocuments";
+import { stashPendingDocuments } from "@/services/pendingDocuments";
 import {
   cancelDocumentWait,
   isDocumentWaitActive,
@@ -182,6 +181,8 @@ export type MessageInputProps = {
     input: string,
     attachments?: ImageAttachment[],
     sentDocuments?: SentDocuments,
+    /** Staged documents the turn uploads and reads before the model runs. */
+    documentFiles?: File[],
   ) => void;
   suggestions?: string[];
   /**
@@ -239,7 +240,16 @@ export const MessageInput = ({
   // removable and not uploaded, until Send: then they are uploaded, parsed in
   // the background, and the question waits for them.
   const [stagedDocuments, setStagedDocuments] = useState<File[]>([]);
-  const [isSendingDocuments, setIsSendingDocuments] = useState(false);
+
+  // Staged files belong to the conversation they were picked in: a switch to
+  // another one drops them rather than uploading them there on Send. Chat is
+  // not keyed by conversation, so this composer outlives the switch.
+  const stagedForRef = useRef(conversationId);
+  useEffect(() => {
+    if (stagedForRef.current === conversationId) return;
+    stagedForRef.current = conversationId;
+    setStagedDocuments([]);
+  }, [conversationId]);
 
   const stageDocuments = useCallback((files: File[]) => {
     const fitting = files.filter((file) => {
@@ -262,8 +272,7 @@ export const MessageInput = ({
     setStagedDocuments((prev) => prev.filter((p) => p !== file));
   }, []);
 
-  const isUploading =
-    isSendingDocuments || attachments.some((a) => a.status === "uploading");
+  const isUploading = attachments.some((a) => a.status === "uploading");
 
   // A refused send (overloaded backend, twice, or Stop during the countdown)
   // comes back here: text and attachments return to the composer, ahead of
@@ -279,7 +288,9 @@ export const MessageInput = ({
     if (restored.length > 0) {
       setAttachments((prev) => [...restored, ...prev]);
     }
-  }, [busyNotice, conversationId, getValues, setValue]);
+    // Documents the turn had not uploaded yet (Stop, or a failed upload).
+    if (draft.documents?.length) stageDocuments(draft.documents);
+  }, [busyNotice, conversationId, getValues, setValue, stageDocuments]);
 
   // Previews kept for a possible busy refusal go with the composer.
   useEffect(() => {
@@ -446,54 +457,37 @@ export const MessageInput = ({
       .filter((a) => a.status === "done" && a.uploaded)
       .map((a) => a.uploaded as ImageAttachment);
 
-    // Staged documents go up now. The turn waits for their background job
-    // (useSendRequest), so the answer can search them.
-    let sentDocuments: SentDocuments | undefined;
-    if (stagedDocuments.length > 0) {
-      setIsSendingDocuments(true);
-      let created: string | undefined;
+    // Staged documents go up with the turn: it uploads and reads them as its
+    // first steps (useSendRequest), so their progress shows in the steps block.
+    const documentFiles = stagedDocuments.length > 0 ? stagedDocuments : undefined;
+    if (documentFiles && !conversationId) {
+      // New chat: the conversation is made now, the chat opens it and sends
+      // the question with these files (they wait in memory, not in the draft).
+      let created: string;
       try {
-        let target = conversationId;
-        if (!target) {
-          created = (await httpCreateConversation(data.input)).id as string;
-          target = created;
-        }
-        sentDocuments = await uploadConversationDocuments(
-          target,
-          stagedDocuments,
-        );
-        setStagedDocuments([]);
-        if (created) {
-          // New chat: Chat replays the draft once the conversation opens.
-          localStorage.setItem(
-            LOCAL_STORAGE_DRAFT_NEW_CONVERSATION,
-            serializeDraftNewConversation({
-              input: data.input,
-              attachments: uploaded.length > 0 ? uploaded : undefined,
-              sentDocuments,
-            }),
-          );
-          clearAttachments();
-          reset();
-          void queryClient.invalidateQueries({
-            queryKey: [QUERY_KEYS.conversationsList],
-          });
-          navigate(generatePath(CHAT_PATH, { conversationId: created }));
-          return;
-        }
+        created = (await httpCreateConversation(data.input)).id as string;
       } catch (error) {
-        toast.error(
-          documentErrorMessage(error, "The documents could not be uploaded."),
-        );
-        // An empty conversation made only for this upload is not kept.
-        if (created) {
-          void api.delete(`/conversations/${created}`).catch(() => undefined);
-        }
+        toast.error(documentErrorMessage(error, "The conversation could not be created."));
         return;
-      } finally {
-        setIsSendingDocuments(false);
       }
+      stashPendingDocuments(created, documentFiles);
+      setStagedDocuments([]);
+      localStorage.setItem(
+        LOCAL_STORAGE_DRAFT_NEW_CONVERSATION,
+        serializeDraftNewConversation({
+          input: data.input,
+          attachments: uploaded.length > 0 ? uploaded : undefined,
+        }),
+      );
+      clearAttachments();
+      reset();
+      void queryClient.invalidateQueries({
+        queryKey: [QUERY_KEYS.conversationsList],
+      });
+      navigate(generatePath(CHAT_PATH, { conversationId: created }));
+      return;
     }
+    if (documentFiles) setStagedDocuments([]);
 
     if (conversationId) {
       clearBusyNotice(conversationId);
@@ -515,7 +509,8 @@ export const MessageInput = ({
     sendRequest?.(
       data.input,
       uploaded.length > 0 ? uploaded : undefined,
-      sentDocuments,
+      undefined,
+      documentFiles,
     );
     reset();
   };
@@ -909,7 +904,6 @@ export const MessageInput = ({
             <StagedDocuments
               files={stagedDocuments}
               onRemove={unstageDocument}
-              disabled={isSendingDocuments}
             />
 
             <AttachmentPreviewList
