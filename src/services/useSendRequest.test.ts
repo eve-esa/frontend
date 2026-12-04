@@ -11,7 +11,7 @@ import {
   LOCAL_STORAGE_SKILLS,
 } from "@/utilities/localStorage";
 
-// The pipeline is read from FEATURE_AGENTIC_CHAT at module scope, so these
+// Flags are read at module scope, so these
 // tests load useSendRequest after stubbing the runtime config and assert on the
 // request that actually leaves: api.post for the blocking path, postStream for
 // the streaming one. vitest runs in Node without a DOM, so the hook's React and
@@ -70,12 +70,16 @@ const MODELS: ModelListResponse = {
 
 const SETTINGS = { score_threshold: 0.42, temperature: 0.3, k: 7 };
 
+// agenticChat: the retired FEATURE_AGENTIC_CHAT as an environment may still
+// serve it. No longer a config key, so it goes in untyped: every send must
+// ignore it and take the agentic route.
 const load = (
   agenticChat: "true" | "false",
   extra: Record<string, string> = {},
 ) => {
+  const retired: Record<string, string> = { FEATURE_AGENTIC_CHAT: agenticChat };
   stubRuntimeConfig({
-    FEATURE_AGENTIC_CHAT: agenticChat,
+    ...retired,
     FEATURE_TOOLKITS: "true",
     ...extra,
   });
@@ -149,8 +153,10 @@ afterEach(() => {
 const selectRollDice = () =>
   localStorage.setItem(LOCAL_STORAGE_SKILLS, JSON.stringify(["roll-dice"]));
 
-describe("sendRequest with FEATURE_AGENTIC_CHAT=false", () => {
-  it("posts to the classic messages route without public_mcp_servers or skills", async () => {
+// The classic routes are gone (backend #307): an environment that still serves
+// the old FEATURE_AGENTIC_CHAT=false sends every turn to the agentic routes.
+describe("a send with the old FEATURE_AGENTIC_CHAT=false", () => {
+  it("posts to generate-agentic, not messages, with the MCP servers and skills", async () => {
     const { sendRequest } = await load("false");
     selectRollDice();
 
@@ -163,22 +169,26 @@ describe("sendRequest with FEATURE_AGENTIC_CHAT=false", () => {
 
     expect(mocks.post).toHaveBeenCalledTimes(1);
     const [url, payload] = mocks.post.mock.calls[0];
-    expect(url).toBe("/conversations/conv-1/messages");
-    expect(payload).not.toHaveProperty("public_mcp_servers");
-    expect(payload).not.toHaveProperty("skills");
-    expect(payload).toMatchObject({ query: "hello", llm_type: "main" });
+    expect(url).toBe("/conversations/conv-1/generate-agentic");
+    expect(payload).toMatchObject({
+      query: "hello",
+      public_mcp_servers: ["eve_retrieval", "weather"],
+      skills: ["roll-dice"],
+    });
   });
 
-  it("streams from stream_messages without public_mcp_servers or skills", async () => {
+  it("streams from stream-generate-agentic, not stream_messages", async () => {
     const { url, payload } = await streamOnce("false", selectRollDice);
 
-    expect(url).toBe("/conversations/conv-1/stream_messages");
-    expect(payload).not.toHaveProperty("public_mcp_servers");
-    expect(payload).not.toHaveProperty("skills");
+    expect(url).toBe("/conversations/conv-1/stream-generate-agentic");
+    expect(payload).toMatchObject({
+      public_mcp_servers: ["eve_retrieval", "weather"],
+      skills: ["roll-dice"],
+    });
   });
 });
 
-describe("sendRequest with FEATURE_AGENTIC_CHAT=true", () => {
+describe("sendRequest", () => {
   it("posts to generate-agentic with the selected MCP servers and no skills", async () => {
     const { sendRequest } = await load("true");
 
@@ -270,7 +280,7 @@ const loadBusy = async (conversationId = "conv-1") => {
   const hook = await load("false");
   const busy = await import("./serviceBusy");
   vi.stubGlobal("window", {
-    __EVE_CONFIG__: { FEATURE_AGENTIC_CHAT: "false" },
+    __EVE_CONFIG__: {},
     location: { href: `http://localhost/chat/${conversationId}` },
   });
   const options = hook.useSendRequest(
@@ -635,7 +645,7 @@ describe("turn that ends before the first token", () => {
 
 describe("blocking send (FEATURE_STREAMING=false)", () => {
   it("does not log a failure as a streaming error", async () => {
-    stubRuntimeConfig({ FEATURE_AGENTIC_CHAT: "false", FEATURE_STREAMING: "false" });
+    stubRuntimeConfig({ FEATURE_STREAMING: "false" });
     installMemoryLocalStorage();
     const { useSendRequest } = await import("./useSendRequest");
     const failure = Object.assign(new Error("Request failed with status code 500"), {

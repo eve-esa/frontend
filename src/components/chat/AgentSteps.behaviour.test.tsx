@@ -239,7 +239,6 @@ describe("Message hand-over with FEATURE_AGENT_STEPS on", () => {
   it("keeps the block mounted and its open state from the streamed turn to the saved trace", async () => {
     blankBuildTimeEnv();
     (window as { __EVE_CONFIG__?: Record<string, string> }).__EVE_CONFIG__ = {
-      FEATURE_AGENTIC_CHAT: "true",
       FEATURE_AGENT_STEPS: "true",
     };
     const { Message } = await import("./Message");
@@ -362,7 +361,6 @@ describe("AgentSteps after a Stop", () => {
   it("renders the block above Generation stopped in a stored stopped message", async () => {
     blankBuildTimeEnv();
     (window as { __EVE_CONFIG__?: Record<string, string> }).__EVE_CONFIG__ = {
-      FEATURE_AGENTIC_CHAT: "true",
       FEATURE_AGENT_STEPS: "true",
     };
     const { Message } = await import("./Message");

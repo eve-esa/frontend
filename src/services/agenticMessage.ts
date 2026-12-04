@@ -14,11 +14,9 @@ import {
   getStoredModelSelection,
   modelSelectionToPayload,
   reconcileModelSelection,
-  withoutCustomModels,
 } from "@/utilities/modelSelection";
 import {
   resolveMessageEndpoint,
-  type MessagePipeline,
   type MessageRequestMode,
 } from "@/utilities/messageEndpoint";
 
@@ -55,8 +53,7 @@ export const buildGenerationPayload = ({
   );
   const modelFields = modelSelectionToPayload(selection, models);
 
-  // Shared by both pipelines: the classic and agentic routes take the same
-  // GenerationRequest. What differs (URL, `public_mcp_servers`, `skills`) is
+  // The GenerationRequest body. The URL, `public_mcp_servers` and `skills` are
   // added by buildMessageRequest below.
   return {
     query,
@@ -69,7 +66,6 @@ export const buildGenerationPayload = ({
 type MessageRequestInput = GenerationInput & {
   conversationId: string | undefined;
   mode: MessageRequestMode;
-  pipeline: MessagePipeline;
   mcpServers: string[];
   skills: string[];
   attachments?: ImageAttachment[];
@@ -77,14 +73,13 @@ type MessageRequestInput = GenerationInput & {
 };
 
 /**
- * The URL and body of a new chat turn, for either pipeline and either mode. The
+ * The URL and body of a new chat turn, streaming or not. The
  * one place both send paths in useSendRequest.ts build their request, so the
  * streaming and the blocking request cannot drift apart.
  */
 export const buildMessageRequest = ({
   conversationId,
   mode,
-  pipeline,
   mcpServers,
   skills,
   attachments,
@@ -96,23 +91,8 @@ export const buildMessageRequest = ({
     mcpServers,
     skills,
     mode,
-    pipeline,
   );
-  const classic = pipeline === "classic";
-  // The classic routes accept custom_model_id but answer with the default
-  // model, and a stored custom_model_id would send a later retry down the
-  // agentic graph. Reconciling against the list without custom models falls
-  // back to the first platform model, like a deleted custom model does.
-  const generationPayload = buildGenerationPayload({
-    ...generation,
-    models: classic
-      ? withoutCustomModels(generation.models)
-      : generation.models,
-  });
-  if (classic) {
-    // Covers the case with no model list to reconcile against.
-    delete generationPayload.custom_model_id;
-  }
+  const generationPayload = buildGenerationPayload(generation);
   return {
     url,
     payload: {

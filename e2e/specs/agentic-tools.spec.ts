@@ -92,10 +92,6 @@ test.describe("agentic tools @dev", () => {
   test.beforeEach(async ({ chat, api, authedPage }) => {
     const config = await chat.servedConfig();
     agentSteps = flagOrEnvOn(config, "FEATURE_AGENT_STEPS", false);
-    test.skip(
-      !flagOn(config, "FEATURE_AGENTIC_CHAT", true),
-      "FEATURE_AGENTIC_CHAT is off in the served config: turns take the classic route",
-    );
     test.skip(!(await retrievalEnabled(api)), `${SERVER} is not an enabled row of GET /mcp-servers`);
     test.skip(
       !(await retrievalSelected(authedPage, flagOn(config, "FEATURE_TOOLKITS", false))),
