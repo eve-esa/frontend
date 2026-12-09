@@ -16,6 +16,23 @@ Release and promotes staging. Production is promoted from there by an explicit d
 The "Pilot history" section at the bottom predates this repository's version series: no tag was ever
 cut for it. The released tags start at `v0.0.1`.
 
+## [1.5.0](https://github.com/eve-esa/frontend/compare/v1.4.0...v1.5.0) (2026-12-09)
+
+
+### Added
+
+* **chat:** attach documents to a conversation and wait until they are read ([#231](https://github.com/eve-esa/frontend/issues/231)) ([c6a1755](https://github.com/eve-esa/frontend/commit/c6a17551d446f924ff5adcc6742811bc6b2f010b))
+
+
+### Fixed
+
+* **chat:** document upload steps, PDF/TXT/MD only, and parser files hidden ([#249](https://github.com/eve-esa/frontend/issues/249)) ([38e3aae](https://github.com/eve-esa/frontend/commit/38e3aaee1b6f9e3c6d2a71c3243bc321998a0849))
+
+
+### Changed
+
+* **chat:** send every turn to the agentic routes ([#248](https://github.com/eve-esa/frontend/issues/248)) ([1363f82](https://github.com/eve-esa/frontend/commit/1363f82d43579bb8811a15e3280480acd54fb776))
+
 ## [1.4.0](https://github.com/eve-esa/frontend/compare/v1.3.2...v1.4.0) (2026-12-01)
 
 
