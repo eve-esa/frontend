@@ -83,6 +83,16 @@ import { StagedDocuments } from "./StagedDocuments";
 // The chat route's path, as in useReportBug.ts. Importing @/utilities/routes here would pull every
 // page (and the OIDC module) into the composer and close an import cycle through ChatPage.
 const CHAT_PATH = "/chat/:conversationId";
+
+// Conversation documents on: the only files the composer takes.
+const DOCUMENTS_ONLY = "only PDF, TXT and MD files can be attached";
+const DOCUMENT_DROP_TYPES = {
+  "application/pdf": [".pdf"],
+  "text/plain": [".txt"],
+  "text/markdown": [".md"],
+};
+const DOCUMENT_INPUT_ACCEPT =
+  ".pdf,.txt,.md,application/pdf,text/plain,text/markdown";
 import { abortCurrentStream } from "@/services/streaming";
 import {
   cancelBusyWait,
@@ -355,6 +365,12 @@ export const MessageInput = ({
       if (documents.length > 0) stageDocuments(documents);
       const files = dropped.filter((file) => !documents.includes(file));
       if (files.length === 0) return;
+      // With conversation documents on, the composer takes documents only: a
+      // PDF, TXT or MD file is parsed and read by the agent, nothing else.
+      if (CONVERSATION_DOCUMENTS_ENABLED) {
+        for (const file of files) toast.error(`${file.name}: ${DOCUMENTS_ONLY}`);
+        return;
+      }
       const accepted: File[] = [];
       let slots = MAX_ATTACHMENTS_PER_MESSAGE - attachments.length;
 
@@ -517,18 +533,26 @@ export const MessageInput = ({
 
   const { getRootProps, isDragActive } = useDropzone({
     onDrop: addFiles,
-    accept: {
-      "image/png": [".png"],
-      "image/jpeg": [".jpg", ".jpeg"],
-      "image/webp": [".webp"],
-      "image/gif": [".gif"],
-      "application/pdf": [".pdf"],
-      "text/csv": [".csv"],
-      "text/plain": [".txt"],
-      ...(CONVERSATION_DOCUMENTS_ENABLED ? { "text/markdown": [".md"] } : {}),
-      "application/json": [".json"],
-      "application/geo+json": [".geojson"],
+    // A refused drop says why instead of doing nothing.
+    onDropRejected: (rejections) => {
+      const reason = CONVERSATION_DOCUMENTS_ENABLED
+        ? DOCUMENTS_ONLY
+        : "unsupported file type";
+      for (const { file } of rejections) toast.error(`${file.name}: ${reason}`);
     },
+    accept: CONVERSATION_DOCUMENTS_ENABLED
+      ? DOCUMENT_DROP_TYPES
+      : {
+          "image/png": [".png"],
+          "image/jpeg": [".jpg", ".jpeg"],
+          "image/webp": [".webp"],
+          "image/gif": [".gif"],
+          "application/pdf": [".pdf"],
+          "text/csv": [".csv"],
+          "text/plain": [".txt"],
+          "application/json": [".json"],
+          "application/geo+json": [".geojson"],
+        },
     multiple: true,
     noClick: true,
     noKeyboard: true,
@@ -855,7 +879,11 @@ export const MessageInput = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={`image/png,image/jpeg,image/webp,image/gif,application/pdf,text/csv,text/plain,application/json,.pdf,.csv,.txt,.json,.geojson${CONVERSATION_DOCUMENTS_ENABLED ? ",.md,text/markdown" : ""}`}
+                accept={
+                  CONVERSATION_DOCUMENTS_ENABLED
+                    ? DOCUMENT_INPUT_ACCEPT
+                    : "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/csv,text/plain,application/json,.pdf,.csv,.txt,.json,.geojson"
+                }
                 multiple
                 className="hidden"
                 data-testid="attach-image-input"

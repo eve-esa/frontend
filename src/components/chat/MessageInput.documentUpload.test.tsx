@@ -142,6 +142,26 @@ describe("the 100 MB gate", () => {
   });
 });
 
+describe("documents only", () => {
+  it("refuses any other file with a toast and attaches nothing", async () => {
+    await mount();
+    const png = new File(["png"], "map.png", { type: "image/png" });
+    const csv = new File(["a,b"], "data.csv", { type: "text/csv" });
+    pick(png, csv, fileOf("paper.pdf", MB));
+
+    expect(stagedNames()).toEqual(["paper.pdf"]);
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "map.png: only PDF, TXT and MD files can be attached",
+    );
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "data.csv: only PDF, TXT and MD files can be attached",
+    );
+    expect(screen.getByTestId("attach-image-input").getAttribute("accept")).toBe(
+      ".pdf,.txt,.md,application/pdf,text/plain,text/markdown",
+    );
+  });
+});
+
 describe("staged documents stay with their conversation", () => {
   it("drops them on a switch instead of uploading them to the next chat", async () => {
     await mount();
