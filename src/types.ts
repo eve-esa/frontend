@@ -430,6 +430,12 @@ export type RawMessageAttachment = {
   image_id?: string;
   /** Set on the chip of a conversation document sent with the message. */
   document_id?: string;
+  /** "document" on a conversation document the backend stored with the message. */
+  kind?: string;
+  pages?: number | null;
+  parser?: string | null;
+  /** How long the parser read the document, for its step after a reload. */
+  parse_seconds?: number | null;
   url: string;
   filename: string;
   content_type: string;

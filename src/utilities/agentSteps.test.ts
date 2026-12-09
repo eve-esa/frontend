@@ -320,3 +320,36 @@ describe("stored fallback", () => {
     expect(withStoredFallback([], null)).toEqual([]);
   });
 });
+
+describe("the document steps of a saved message", () => {
+  it("rebuilds Uploaded and Read rows, with pages and the parse time, ahead of the model's steps", async () => {
+    const { buildStepsFromTrace, withDocumentSteps } = await import("./agentSteps");
+    const trace = [
+      {
+        node: "model",
+        latency_s: 1,
+        tool_calls: [{ name: "read_file", args: { file_path: "/artifacts/d1/paper.md" }, id: "c1" }],
+      },
+      { node: "tools", tool_call_id: "c1", name: "read_file", content: "# Paper", status: "success" },
+    ];
+    const view = withDocumentSteps(buildStepsFromTrace(trace), [
+      { filename: "paper.pdf", pages: 7, parse_seconds: 48.9 },
+    ]);
+
+    expect(view.rows.slice(0, 2).map((r) => [r.kind, r.title, r.status, r.durationS])).toEqual([
+      ["document", "Uploaded paper.pdf", "done", null],
+      ["document", "Read paper.pdf · 7 pages", "done", 48.9],
+    ]);
+    // The model's own steps follow, unchanged.
+    const model = buildStepsFromTrace(trace).rows;
+    expect(model.length).toBeGreaterThan(0);
+    expect(view.rows.slice(2)).toEqual(model);
+    expect(view.stepCount).toBe(buildStepsFromTrace(trace).stepCount + 2);
+  });
+
+  it("leaves a view without documents as it is", async () => {
+    const { buildStepsFromTrace, withDocumentSteps } = await import("./agentSteps");
+    const view = buildStepsFromTrace([]);
+    expect(withDocumentSteps(view, [])).toBe(view);
+  });
+});

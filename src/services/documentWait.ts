@@ -23,12 +23,36 @@ export class DocumentWaitCanceled extends Error {
   }
 }
 
+// The documents of a turn going up, per conversation: Stop aborts the request in flight.
+const uploads = new Map<string, AbortController>();
+
 export const isDocumentWaitActive = (conversationId: string) =>
-  waits.has(conversationId);
+  waits.has(conversationId) || uploads.has(conversationId);
 
 export const cancelDocumentWait = (conversationId: string) => {
   const wait = waits.get(conversationId);
   if (wait) wait.canceled = true;
+  uploads.get(conversationId)?.abort();
+};
+
+/**
+ * Run *upload* with an AbortSignal a Stop on *conversationId* aborts, the same
+ * Stop that cancels the wait for the parse. An abort throws DocumentWaitCanceled.
+ */
+export const withDocumentUpload = async <T>(
+  conversationId: string,
+  upload: (signal: AbortSignal) => Promise<T>,
+): Promise<T> => {
+  const controller = new AbortController();
+  uploads.set(conversationId, controller);
+  try {
+    return await upload(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) throw new DocumentWaitCanceled();
+    throw error;
+  } finally {
+    if (uploads.get(conversationId) === controller) uploads.delete(conversationId);
+  }
 };
 
 const pause = (ms: number, wait: { canceled: boolean }) =>

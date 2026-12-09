@@ -150,3 +150,24 @@ describe("conversationFileUrl", () => {
     );
   });
 });
+
+describe("withoutParserInternals", () => {
+  it("hides the parser's backend files and keeps the original and document.md", async () => {
+    const { withoutParserInternals } = await import("./SandboxExplorer");
+    const kept = withoutParserInternals(
+      listing([
+        "uploads/d1/original.pdf",
+        "uploads/d1/document.md",
+        "uploads/d1/document.json",
+        "uploads/d1/pages.json",
+        "uploads/d1/images/p1.png",
+        "artifacts/a1/document.json",
+      ]),
+    );
+    expect(kept.items.map((item) => item.path)).toEqual([
+      "uploads/d1/original.pdf",
+      "uploads/d1/document.md",
+      "artifacts/a1/document.json",
+    ]);
+  });
+});
