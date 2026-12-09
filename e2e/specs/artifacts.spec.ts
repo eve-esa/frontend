@@ -76,6 +76,11 @@ test.describe("artifacts and the image lightbox @dev", () => {
       !flagOrEnvOn(await chat.servedConfig(), "FEATURE_ATTACHMENTS", false),
       "FEATURE_ATTACHMENTS is off for this target",
     );
+    // With conversation documents on, the composer takes PDF, TXT and MD only: no image to attach.
+    test.skip(
+      flagOrEnvOn(await chat.servedConfig(), "FEATURE_CONVERSATION_DOCUMENTS", false),
+      "FEATURE_CONVERSATION_DOCUMENTS is on for this target: the composer refuses images",
+    );
     const image = testImage("e2e-lightbox");
     let conversationId: string | null = null;
 
