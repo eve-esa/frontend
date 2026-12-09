@@ -5,6 +5,7 @@ import {
   faCheck,
   faChevronDown,
   faCode,
+  faFileLines,
   faLock,
   faPlug,
   faRightLeft,
@@ -44,6 +45,8 @@ import {
   displayModel,
   buildStepsFromActivity,
   buildStepsFromTrace,
+  withDocumentSteps,
+  type SentDocumentStep,
   formatClock,
   inputLines,
   offloadedFilePath,
@@ -186,6 +189,7 @@ const KIND_ICONS: Record<string, IconDefinition> = {
   mcp: faPlug,
   subagent: faSitemap,
   skill: faScroll,
+  document: faFileLines,
 };
 const iconKindOf = (row: AgentStepRow): string | null => {
   if (isKnowledgeBaseTool(row.tool, row.server)) return "knowledge-base";
@@ -193,6 +197,7 @@ const iconKindOf = (row: AgentStepRow): string | null => {
   if (row.kind === "mcp") return "mcp";
   if (row.kind === "subagent") return "subagent";
   if (row.kind === "skill") return "skill";
+  if (row.kind === "document") return "document";
   return null;
 };
 const KindIcon = ({ row }: { row: AgentStepRow }) => {
@@ -1010,6 +1015,8 @@ type AgentStepsProps = {
   /** The fallback the stored message records (`storedFallback`): keeps the
    * switch row and the failed model's reason once the stream has ended. */
   fallback?: StoredFallback | null;
+  /** Documents the stored message was sent with: their upload and parse steps once read back. */
+  documents?: SentDocumentStep[] | null;
   /** The message's conversation, where an offloaded tool result is read from. */
   conversationId?: string | null;
 };
@@ -1077,6 +1084,7 @@ const AgentStepsBlock = ({
   workS = null,
   conversationId = null,
   fallback = null,
+  documents = null,
 }: AgentStepsProps) => {
   // The run starts at the send when the caller knows it (a remount mid-turn
   // keeps the real time), else now.
@@ -1115,12 +1123,17 @@ const AgentStepsBlock = ({
     // and until the stored trace arrives, the stream's own switch row
     // carries the reason.
     const stored = live ? null : fallback;
+    // Read back, the documents' upload and parse steps come from the message's
+    // stored documents: live they are rows of the activity already.
+    const sent = live ? [] : (documents ?? []);
     const fromTrace = buildStepsFromTrace(trace, { stopped });
-    if (hasRows(fromTrace)) return stored ? buildStepsFromTrace(trace, { stopped, fallback: stored }) : fromTrace;
+    if (hasRows(fromTrace)) {
+      return withDocumentSteps(stored ? buildStepsFromTrace(trace, { stopped, fallback: stored }) : fromTrace, sent);
+    }
     const fromActivity = buildStepsFromActivity(activity, { stopped, totalS: runS });
-    if (hasRows(fromActivity) || !stored) return fromActivity;
-    return buildStepsFromTrace(trace, { stopped, fallback: stored });
-  }, [trace, activity, stopped, runS, live, fallback]);
+    if (hasRows(fromActivity) || !stored) return withDocumentSteps(fromActivity, sent);
+    return withDocumentSteps(buildStepsFromTrace(trace, { stopped, fallback: stored }), sent);
+  }, [trace, activity, stopped, runS, live, fallback, documents]);
 
   // Open while the agent works, folded to its header once the work ends (the
   // first answer token, a Stop, a failure or the end of the stream) and on a

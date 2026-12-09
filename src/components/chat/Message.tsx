@@ -1,7 +1,7 @@
 import { useState, useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import SmartText from "@/components/ui/LazySmartText";
 import { MessageFooter } from "./MessageFooter";
-import type { MessageType, ModelListResponse } from "@/types";
+import type { MessageType, ModelListResponse, RawMessageAttachment } from "@/types";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
 import { useSmoothStream } from "@/hooks/useSmoothStream";
@@ -43,6 +43,7 @@ import {
   storedFallback,
   turnStartFromId,
   type CollectionCatalog,
+  type SentDocumentStep,
 } from "@/utilities/agentSteps";
 import { answeredModelLabel } from "@/utilities/modelLabel";
 
@@ -74,6 +75,12 @@ type MessageProps = {
   /** Opens the My collections panel from a private source chip. */
   onOpenMyCollections?: () => void;
 };
+
+/** The conversation documents a stored message was sent with (backend `kind: "document"`). */
+const sentDocumentSteps = (attachments: MessageType["attachments"]): SentDocumentStep[] =>
+  (attachments ?? [])
+    .filter((a: RawMessageAttachment) => a.kind === "document")
+    .map((a) => ({ filename: a.filename, pages: a.pages, parse_seconds: a.parse_seconds }));
 
 export const Message = ({
   message,
@@ -450,6 +457,7 @@ export const Message = ({
                   : null
               }
               workS={turnTimeS(message.metadata)}
+              documents={sentDocumentSteps(message.attachments)}
               conversationId={message.conversation_id ?? null}
               onOpenMyCollections={onOpenMyCollections}
             />
@@ -506,10 +514,9 @@ export const Message = ({
               data-testid="message-loading"
               className="flex flex-col gap-2 text-natural-600"
             >
-              {message.reading_documents ? (
-                // Shown under the steps block too: before the stream starts
-                // the block can only say "Working", and the wait for the
-                // documents to be read can take minutes.
+              {message.reading_documents && !stepsBlockLive ? (
+                // Without the steps block (flag off): the upload and the
+                // parse of the documents, which the block shows as steps.
                 <div
                   data-testid="message-reading-documents"
                   role="status"
@@ -533,7 +540,7 @@ export const Message = ({
               {showSummarizing && !stepsBlockLive && <SummarizingIndicator />}
               {showToolChips && <ToolActivityBar activity={toolActivity} />}
               {(stepsBlockLive || !message.pre_answer_notices?.length) &&
-                !message.reading_documents &&
+                !(message.reading_documents && !stepsBlockLive) &&
                 !showToolActivity &&
                 !showSummarizing && (
                   <>

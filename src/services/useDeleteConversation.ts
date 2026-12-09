@@ -5,6 +5,7 @@ import api from "./axios";
 import type { ApiError } from "@/types";
 import { handleApiError } from "@/utilities/helpers";
 import { invalidateStorageUsage } from "./useStorageUsage";
+import { cancelDocumentWait } from "./documentWait";
 
 const CONVERSATION_DELETE_INCOMPLETE = "conversation_delete_incomplete";
 
@@ -72,7 +73,10 @@ export const useDeleteConversation = (
           : undefined
       );
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      // A turn still waiting for its documents would poll until the backend
+      // gives up, then post to the deleted conversation (a 404 toast).
+      if (id) cancelDocumentWait(id);
       onSuccess();
       if (showToast) {
         toast.success("Conversation deleted");

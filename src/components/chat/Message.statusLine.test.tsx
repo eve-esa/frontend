@@ -84,10 +84,23 @@ describe("one status line on the streaming turn", () => {
 describe("the wait for documents sent with the turn", () => {
   const reading = "Reading paper.pdf. Your question is answered once it is ready…";
 
-  it("agentic: shows under the steps block, which can only say Working before the stream", async () => {
-    const html = await render(true, live({ pre_answer_notices: undefined, reading_documents: reading }));
+  it("agentic: the upload and the parse are steps of the block, the line stays out", async () => {
+    const html = await render(
+      true,
+      live({
+        pre_answer_notices: undefined,
+        reading_documents: reading,
+        tool_activity: [
+          { id: "document-upload-0", kind: "document", label: "Uploaded paper.pdf", state: "done", status: "ok" },
+          { id: "document-read-d1", kind: "document", label: "Reading paper.pdf", state: "running" },
+        ],
+      }),
+    );
     expect(html).toContain('data-testid="agent-steps"');
-    expect(html).toMatch(/data-testid="message-reading-documents" role="status"[^>]*>Reading paper\.pdf/);
+    expect(html.match(/data-kind="document"/g)).toHaveLength(2);
+    expect(html).toContain("Uploaded paper.pdf");
+    expect(html).toContain('data-icon-kind="document"');
+    expect(html).not.toContain('data-testid="message-reading-documents"');
   });
 
   it("classic and steps off: shows too", async () => {

@@ -122,7 +122,7 @@ afterEach(async () => {
 describe("a turn sent with conversation documents", () => {
   it("does not wait when the upload parsed them already (201, no job id)", async () => {
     const { options } = await load();
-    const sent = { documents: [PAPER], jobId: null, skipped: [] };
+    const sent = { documents: [PAPER], jobs: [], skipped: [] };
     await options.onMutate(variables(sent));
     expect(lastMessage()?.reading_documents).toBeUndefined();
 
@@ -138,7 +138,7 @@ describe("a turn sent with conversation documents", () => {
     mocks.get.mockResolvedValue({
       data: { job_id: "j1", status: "failed", error_code: "document_parser_unavailable" },
     });
-    const sent = { documents: [PAPER], jobId: "j1" };
+    const sent = { documents: [PAPER], jobs: [{ jobId: "j1", documentIds: ["d1"] }] };
     await options.onMutate(variables(sent));
     await options.mutationFn(variables(sent));
 
@@ -165,7 +165,7 @@ describe("a turn sent with conversation documents", () => {
         ],
       },
     });
-    const sent = { documents: [PAPER, SCAN], jobId: "j1" };
+    const sent = { documents: [PAPER, SCAN], jobs: [{ jobId: "j1", documentIds: ["d1", "d2"] }] };
     await options.onMutate(variables(sent));
     await options.mutationFn(variables(sent));
 
@@ -181,7 +181,7 @@ describe("a turn sent with conversation documents", () => {
     mocks.get.mockResolvedValue({
       data: { job_id: "j1", status: "done", error_code: null, chunk_counts: { d1: 3 } },
     });
-    const sent = { documents: [PAPER, SCAN], jobId: "j1" };
+    const sent = { documents: [PAPER, SCAN], jobs: [{ jobId: "j1", documentIds: ["d1", "d2"] }] };
     await options.onMutate(variables(sent));
     await options.mutationFn(variables(sent));
 
@@ -192,7 +192,7 @@ describe("a turn sent with conversation documents", () => {
   it("gives the question back to the composer when Stop is pressed during the wait", async () => {
     const { options, busy, wait } = await load();
     mocks.get.mockResolvedValue({ data: { job_id: "j1", status: "parsing", error_code: null } });
-    const sent = { documents: [PAPER], jobId: "j1" };
+    const sent = { documents: [PAPER], jobs: [{ jobId: "j1", documentIds: ["d1"] }] };
     const vars = variables(sent);
     await options.onMutate(vars);
 
@@ -202,6 +202,10 @@ describe("a turn sent with conversation documents", () => {
     await vi.advanceTimersByTimeAsync(3000);
     const error = await outcome;
     expect(error).toBeInstanceOf(wait.DocumentWaitCanceled);
+    // The polling stopped with the wait, not only the turn.
+    const polls = mocks.get.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mocks.get).toHaveBeenCalledTimes(polls);
     options.onError(error, vars);
 
     expect(mocks.postStream).not.toHaveBeenCalled(); // nothing reached the model
@@ -216,5 +220,148 @@ describe("a turn sent with conversation documents", () => {
     await options.mutationFn(variables(undefined));
     expect(mocks.get).not.toHaveBeenCalled();
     expect(sentPayload()).not.toHaveProperty("document_ids");
+  });
+
+  it("waits for the job of each file and answers with the ones that are ready", async () => {
+    const { options } = await load();
+    mocks.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith("/j1")
+          ? { job_id: "j1", status: "done", error_code: null, chunk_counts: { d1: 3 } }
+          : { job_id: "j2", status: "failed", error_code: "document_unreadable" },
+      }),
+    );
+    const sent = {
+      documents: [PAPER, SCAN],
+      jobs: [
+        { jobId: "j1", documentIds: ["d1"] },
+        { jobId: "j2", documentIds: ["d2"] },
+      ],
+    };
+    await options.onMutate(variables(sent));
+    expect(lastMessage()?.reading_documents).toBe(
+      "Reading 2 documents. Your question is answered once they are ready…",
+    );
+    await options.mutationFn(variables(sent));
+
+    expect(mocks.get.mock.calls.map(([url]) => url)).toEqual([
+      "/document-ingest-jobs/j1",
+      "/document-ingest-jobs/j2",
+    ]);
+    expect(sentPayload().document_ids).toEqual(["d1"]);
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "scan.pdf: No text could be read from this file. Answering without it.",
+    );
+  });
+
+  it("says without them when several files failed", async () => {
+    const { options } = await load();
+    mocks.get.mockResolvedValue({
+      data: { job_id: "j1", status: "failed", error_code: "document_parser_unavailable" },
+    });
+    const sent = { documents: [PAPER, SCAN], jobs: [{ jobId: "j1", documentIds: ["d1", "d2"] }] };
+    await options.onMutate(variables(sent));
+    await options.mutationFn(variables(sent));
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "2 documents: Reading documents is not available right now. Try again later. Answering without them.",
+    );
+  });
+
+  it("gives up as failed past MAX_WAIT_MS, then answers without the file", async () => {
+    const { options, wait } = await load();
+    mocks.get.mockResolvedValue({ data: { job_id: "j1", status: "parsing", error_code: null } });
+    const sent = { documents: [PAPER], jobs: [{ jobId: "j1", documentIds: ["d1"] }] };
+    await options.onMutate(variables(sent));
+
+    const done = options.mutationFn(variables(sent));
+    await vi.advanceTimersByTimeAsync(wait.MAX_WAIT_MS + wait.POLL_MS * 2);
+    await done;
+
+    expect(sentPayload().document_ids).toBeUndefined();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "paper.pdf: The document could not be processed. Answering without it.",
+    );
+  });
+});
+
+// The documents staged with a turn are uploaded by the turn itself, one
+// request per file, as rows of its steps block, before the parse rows.
+describe("a turn that uploads its staged documents", () => {
+  const paper = () => new File(["%PDF-1.4"], "paper.pdf", { type: "application/pdf" });
+  const steps = () =>
+    (lastMessage()?.tool_activity ?? []).map((step) => `${step.label} [${step.state}${step.status ? `:${step.status}` : ""}]`);
+
+  it("shows the upload's progress, then the parse, as steps, and sends the document", async () => {
+    const { options } = await load();
+    const file = paper();
+    let during: string[] = [];
+    mocks.post.mockImplementation(
+      (_url: string, _form: FormData, config: { onUploadProgress: (e: unknown) => void }) => {
+        config.onUploadProgress({ loaded: 42, total: 100 });
+        during = steps();
+        return Promise.resolve({
+          data: { job_id: "j1", documents: [{ document_id: "d1", name: "paper.pdf" }] },
+        });
+      },
+    );
+    mocks.get.mockResolvedValue({
+      data: { job_id: "j1", status: "done", error_code: null, chunk_counts: { d1: 3 } },
+    });
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+    await options.mutationFn(vars);
+
+    expect(during).toEqual(["Uploading paper.pdf · 42% [running]"]);
+    expect(steps()).toEqual(["Uploaded paper.pdf [done:ok]", "Read paper.pdf [done:ok]"]);
+    expect(lastMessage()?.attachments?.map((a) => a.id)).toEqual(["d1"]);
+    expect(sentPayload().document_ids).toEqual(["d1"]);
+  });
+
+  it("Stop during the upload aborts it, sends nothing and stages the file again", async () => {
+    const { options, busy, wait } = await load();
+    const file = paper();
+    mocks.post.mockImplementation(
+      (_url: string, _form: FormData, config: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) =>
+          config.signal.addEventListener("abort", () => reject(new Error("canceled"))),
+        ),
+    );
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+
+    const outcome = options.mutationFn(vars).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(wait.isDocumentWaitActive("conv-1")).toBe(true);
+    wait.cancelDocumentWait("conv-1");
+    const error = await outcome;
+    expect(error).toBeInstanceOf(wait.DocumentWaitCanceled);
+    options.onError(error, vars);
+
+    expect(mocks.postStream).not.toHaveBeenCalled();
+    expect(busy.takeBusyDraft("conv-1")).toMatchObject({ text: "what does the paper say?", documents: [file] });
+    expect(mocks.toastInfo).toHaveBeenCalledWith(
+      "Question not sent. The documents not uploaded yet are back in the box.",
+    );
+  });
+
+  it("past the storage cap says why, sends nothing and gives the file back", async () => {
+    const { options, busy } = await load();
+    const file = paper();
+    mocks.post.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 403, data: { detail: { code: "storage_quota_exceeded", message: "Your storage is full." } } },
+    });
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+    const error = await options.mutationFn(vars).catch((e: unknown) => e);
+    options.onError(error, vars);
+
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ id: "storage-quota-exceeded" }),
+    );
+    expect(mocks.postStream).not.toHaveBeenCalled();
+    expect(busy.takeBusyDraft("conv-1")).toMatchObject({ documents: [file] });
+    expect(mocks.toastInfo).not.toHaveBeenCalled(); // the error toast said it
   });
 });

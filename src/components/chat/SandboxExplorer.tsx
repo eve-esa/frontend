@@ -28,6 +28,16 @@ type SandboxExplorerProps = {
 
 const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
+// The parser's structure of an attached document (and pages.json and images/ from earlier
+// parsers): backend files, read by neither the user nor the model. The original and
+// document.md stay listed.
+const PARSER_INTERNALS = /^uploads\/[^/]+\/(document\.json$|pages\.json$|images\/)/;
+
+export const withoutParserInternals = (listing: FileListing): FileListing => ({
+  ...listing,
+  items: listing.items.filter((item) => !PARSER_INTERNALS.test(item.path)),
+});
+
 /** "in 8 minutes" or "3 minutes ago", against now. */
 export const relativeTime = (iso: string, now: number = Date.now()): string => {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
@@ -240,6 +250,7 @@ export const SandboxExplorer = ({ onToggle, conversationId }: SandboxExplorerPro
   const hasLive = sandbox.data?.status === "idle" || sandbox.data?.status === "busy";
   const live = useSandboxFiles(conversationId, hasLive);
   const saved = useConversationFiles(conversationId);
+  const savedListing = saved.data ? withoutParserInternals(saved.data) : undefined;
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const refreshing = sandbox.isFetching || live.isFetching || saved.isFetching;
@@ -322,7 +333,7 @@ export const SandboxExplorer = ({ onToggle, conversationId }: SandboxExplorerPro
               )}
             </Section>
 
-            <Section title="Saved files" count={saved.data?.items.length}>
+            <Section title="Saved files" count={savedListing?.items.length}>
               {saved.isPending ? (
                 <Spinner size="xs" />
               ) : saved.isError ? (
@@ -332,7 +343,7 @@ export const SandboxExplorer = ({ onToggle, conversationId }: SandboxExplorerPro
                 </Notice>
               ) : (
                 <Listing
-                  listing={saved.data}
+                  listing={withoutParserInternals(saved.data)}
                   onDownload={downloadSaved}
                   testId="sandbox-saved-files"
                 />
