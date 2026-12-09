@@ -70,10 +70,10 @@ const variables = (sentDocuments: unknown) => ({
 });
 
 const load = async () => {
-  stubRuntimeConfig({ FEATURE_AGENTIC_CHAT: "false" });
+  stubRuntimeConfig({});
   installMemoryLocalStorage();
   vi.stubGlobal("window", {
-    __EVE_CONFIG__: { FEATURE_AGENTIC_CHAT: "false" },
+    __EVE_CONFIG__: {},
     location: { href: "http://localhost/chat/conv-1" },
   });
   const hook = await import("./useSendRequest");

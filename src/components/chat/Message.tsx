@@ -20,7 +20,6 @@ import { SummarizingIndicator } from "./SummarizingIndicator";
 import { ToolActivityBar } from "./ToolActivityBar";
 import { AgentSteps } from "./AgentSteps";
 import {
-  AGENTIC_CHAT_ENABLED,
   AGENT_STEPS_ENABLED,
   INLINE_CITATIONS_ENABLED,
   STREAMDOWN_ENABLED,
@@ -132,15 +131,12 @@ export const Message = ({
   const toolActivity = message.tool_activity ?? [];
   const showToolActivity = isStreamingTarget && toolActivity.length > 0;
   const showToolChips = !AGENT_STEPS_ENABLED && showToolActivity;
-  // A live agentic turn shows the steps block from the start: its header is
-  // the turn's one status line ("Thinking…", the running step, the timer), so
-  // the streamed status notices and the summarizing line stay out of the
-  // bubble. Classic turns keep their notices.
+  // A live turn shows the steps block from the start: its header is the
+  // turn's one status line ("Thinking…", the running step, the timer), so the
+  // streamed status notices and the summarizing line stay out of the bubble.
+  // Every turn is agentic now (the classic routes are gone).
   const stepsBlockLive =
-    AGENT_STEPS_ENABLED &&
-    isStreamingTarget &&
-    AGENTIC_CHAT_ENABLED &&
-    !message.stopped;
+    AGENT_STEPS_ENABLED && isStreamingTarget && !message.stopped;
 
   // A stopped turn says "stopped" once: with the steps block on screen its
   // header does ("Stopped after 14s"), and the legacy line is kept for

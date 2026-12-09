@@ -1,7 +1,6 @@
 import path from "node:path";
 import { flagOn } from "../pages";
 import { expect, test } from "../fixtures";
-import { lastPersistedDocuments, lastPersistedTurn } from "./conversation";
 
 type CollectionRow = { id: string; name: string };
 type DocumentRow = { id: string; name: string; collection_id: string; timestamp?: string };
@@ -30,7 +29,6 @@ test.describe("private collections @dev", () => {
     // Upload, a retrieval turn that can be slow on dev, then two deletes.
     test.setTimeout(420_000);
     const config = await chat.servedConfig();
-    const agentic = flagOn(config, "FEATURE_AGENTIC_CHAT", true);
     test.skip(
       !flagOn(config, "FEATURE_PRIVATE_COLLECTIONS", false),
       "FEATURE_PRIVATE_COLLECTIONS is off in the served config",
@@ -89,7 +87,7 @@ test.describe("private collections @dev", () => {
       try {
         await chat.newChat();
         await chat.composer.send(FACT_QUESTION);
-        const conversationId = await chat.waitForConversationId();
+        await chat.waitForConversationId();
         // Retrieval on dev can take tens of seconds: wait for the turn itself.
         await chat.composer.waitIdle();
 
@@ -97,39 +95,12 @@ test.describe("private collections @dev", () => {
         const answer = await chat.messages.lastAnswerText();
         expect(answer.length).toBeGreaterThan(0);
 
-        if (agentic) {
-          // The deployed agentic retrieval tool has no private_collections
-          // parameter: on that route the upload cannot reach the answer.
-          test.info().annotations.push({
-            type: "known-gap",
-            description: "agentic retrieval tool ignores private collections",
-          });
-        } else {
-          // Classic route (staging and prod): the answer quotes the fact or its
-          // sources list the upload, and the persisted turn holds a document
-          // from the private collection.
-          const quoted = /4\.2\s*(k\b|kelvin)/i.test(answer);
-          let listed = false;
-          if ((await chat.messages.sourcesCount()) > 0) {
-            await chat.messages.openSources();
-            const titles = await chat.messages.sourceTitles();
-            listed = titles.some((title) => title.includes("private-fact"));
-          }
-          expect(quoted || listed, `answer neither quotes the fact nor lists ${FILE_NAME}`).toBe(
-            true,
-          );
-
-          await expect
-            .poll(async () => (await lastPersistedTurn(api, conversationId)).documents, {
-              timeout: 30_000,
-            })
-            .toBeGreaterThan(0);
-          const persisted = JSON.stringify(await lastPersistedDocuments(api, conversationId));
-          expect(
-            [collectionId, documentId, FILE_NAME].some((marker) => persisted.includes(marker)),
-            "no persisted document comes from the private collection",
-          ).toBe(true);
-        }
+        // Every turn is agentic. The deployed agentic retrieval tool has no
+        // private_collections parameter: on that route the upload cannot reach the answer.
+        test.info().annotations.push({
+          type: "known-gap",
+          description: "agentic retrieval tool ignores private collections",
+        });
       } catch (error) {
         answerFailure = error;
       }

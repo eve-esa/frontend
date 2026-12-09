@@ -1,4 +1,3 @@
-import { flagOn } from "../pages";
 import { expect, test } from "../fixtures";
 import { lastPersistedTurn } from "./conversation";
 
@@ -22,8 +21,8 @@ test.describe("busy notice @dev", () => {
       chat,
       api,
     }) => {
-      const agentic = flagOn(await chat.servedConfig(), "FEATURE_AGENTIC_CHAT", true);
-      const route = agentic ? "stream-generate-agentic" : "stream_messages";
+      // Every turn goes to the agentic route, whatever FEATURE_AGENTIC_CHAT says.
+      const route = "stream-generate-agentic";
       // Send URLs carry ?_nocache=: match the path only.
       const streamPath = new RegExp(`/api/conversations/[^/]+/${route}$`);
       const sentAt: number[] = [];

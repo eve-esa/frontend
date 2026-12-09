@@ -19,7 +19,7 @@ test.describe("toolkits panel @prod", () => {
     // (`local`) serves no __EVE_CONFIG__ and bakes the flags at build: there the entry decides.
     const served = Object.keys(config).length > 0;
     const toolkitsOn = served
-      ? flagOn(config, "FEATURE_AGENTIC_CHAT", true) && flagOn(config, "FEATURE_TOOLKITS", false)
+      ? flagOn(config, "FEATURE_TOOLKITS", false)
       : await panel.entry.waitFor({ timeout: 10_000 }).then(
           () => true,
           () => false,

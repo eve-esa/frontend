@@ -73,10 +73,11 @@ describe("one status line on the streaming turn", () => {
     expect(html).toContain('data-testid="tool-chip"');
   });
 
-  it("classic: the streamed notice stays and no steps block shows", async () => {
+  it("the old FEATURE_AGENTIC_CHAT=false: the turn is agentic, the steps block shows", async () => {
+    // The classic routes are gone, so the flag no longer picks the classic bubble.
     const html = await render(false, live({ pre_answer_notices: ["Retrieving relevant documents"] }));
-    expect(html).toContain("Retrieving relevant documents");
-    expect(html).not.toContain('data-testid="agent-steps"');
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).not.toContain(">Retrieving relevant documents<");
   });
 });
 
@@ -102,11 +103,15 @@ describe("the wait for documents sent with the turn", () => {
     expect(html).not.toContain('data-testid="message-reading-documents"');
   });
 
-  it("classic and steps off: shows too", async () => {
-    for (const [agentic, steps] of [[false, true], [true, false]] as const) {
-      const html = await render(agentic, live({ pre_answer_notices: undefined, reading_documents: reading }), steps);
-      expect(html).toContain('data-testid="message-reading-documents"');
-    }
+  it("steps off: shows too", async () => {
+    const html = await render(true, live({ pre_answer_notices: undefined, reading_documents: reading }), false);
+    expect(html).toContain('data-testid="message-reading-documents"');
+  });
+
+  it("the old FEATURE_AGENTIC_CHAT=false: the steps block shows the wait, the line stays out", async () => {
+    const html = await render(false, live({ pre_answer_notices: undefined, reading_documents: reading }));
+    expect(html).toContain('data-testid="agent-steps"');
+    expect(html).not.toContain('data-testid="message-reading-documents"');
   });
 
   it("is gone once the documents are read", async () => {

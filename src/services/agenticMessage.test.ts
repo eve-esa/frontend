@@ -51,7 +51,6 @@ const buildRequest = (conversationId: string) => {
     mcpServers,
     skills,
     "stream",
-    "agentic",
   );
   return {
     url,
@@ -219,7 +218,6 @@ describe("classification filters with the flag off", () => {
       getSelectedMcpServerNames(),
       getSelectedSkillNames(),
       "stream",
-      "agentic",
     );
     const payload: Record<string, unknown> = {
       ...buildGenerationPayload({ query: "hello", settings, models: MODELS }),
@@ -313,7 +311,6 @@ describe("buildMessageRequest", () => {
   };
 
   const request = (
-    pipeline: "agentic" | "classic",
     mode: "stream" | "sync",
     mcpServers: string[],
     attachments?: (typeof ATTACHMENT)[],
@@ -322,7 +319,6 @@ describe("buildMessageRequest", () => {
     buildMessageRequest({
       conversationId: "conv-1",
       mode,
-      pipeline,
       mcpServers,
       skills,
       attachments,
@@ -335,24 +331,8 @@ describe("buildMessageRequest", () => {
     ({ buildMessageRequest } = await import("./agenticMessage"));
   });
 
-  it("classic streaming: stream_messages, generation fields and attachments, no MCP servers", () => {
-    expect(
-      request("classic", "stream", ["eve_retrieval", "weather"], [ATTACHMENT]),
-    ).toEqual({
-      url: "/conversations/conv-1/stream_messages",
-      payload: { ...GENERATION_FIELDS, artifact_ids: ["art-1"] },
-    });
-  });
-
-  it("classic blocking: messages, same body as the streaming request", () => {
-    expect(request("classic", "sync", ["eve_retrieval"])).toEqual({
-      url: "/conversations/conv-1/messages",
-      payload: GENERATION_FIELDS,
-    });
-  });
-
   it("agentic streaming: stream-generate-agentic with the MCP servers and attachments", () => {
-    expect(request("agentic", "stream", ["eve_retrieval"], [ATTACHMENT])).toEqual({
+    expect(request("stream", ["eve_retrieval"], [ATTACHMENT])).toEqual({
       url: "/conversations/conv-1/stream-generate-agentic",
       payload: {
         ...GENERATION_FIELDS,
@@ -362,7 +342,7 @@ describe("buildMessageRequest", () => {
     });
   });
 
-  it("classic: a selected custom model never reaches the payload", () => {
+  it("a selected custom model reaches the payload", () => {
     const withCustom: ModelListResponse = {
       ...MODELS,
       custom: [
@@ -381,11 +361,10 @@ describe("buildMessageRequest", () => {
       ],
     };
     const custom = { type: "custom" as const, id: "byok-1" };
-    const build = (pipeline: "agentic" | "classic", models?: ModelListResponse) =>
+    const build = (models?: ModelListResponse) =>
       buildMessageRequest({
         conversationId: "conv-1",
         mode: "stream",
-        pipeline,
         mcpServers: [],
         skills: [],
         query: "hello",
@@ -394,19 +373,11 @@ describe("buildMessageRequest", () => {
         models,
       }).payload;
 
-    // Falls back to the first platform model, like a deleted custom model.
-    expect(build("classic", withCustom)).not.toHaveProperty("custom_model_id");
-    expect(build("classic", withCustom)).toMatchObject({ llm_type: "main" });
-    // No model list to reconcile against: still dropped.
-    expect(build("classic")).not.toHaveProperty("custom_model_id");
-    // The agentic pipeline keeps it.
-    expect(build("agentic", withCustom)).toMatchObject({
-      custom_model_id: "byok-1",
-    });
+    expect(build(withCustom)).toMatchObject({ custom_model_id: "byok-1" });
   });
 
   it("agentic blocking: generate-agentic, no artifact_ids without attachments", () => {
-    const { url, payload } = request("agentic", "sync", ["eve_retrieval"], []);
+    const { url, payload } = request("sync", ["eve_retrieval"], []);
 
     expect(url).toBe("/conversations/conv-1/generate-agentic");
     expect(payload).not.toHaveProperty("artifact_ids");
@@ -417,7 +388,6 @@ describe("buildMessageRequest", () => {
   it("agentic streaming sends skills and still sends public_mcp_servers", () => {
     expect(
       request(
-        "agentic",
         "stream",
         ["eve_retrieval"],
         [ATTACHMENT],
@@ -432,22 +402,5 @@ describe("buildMessageRequest", () => {
         skills: ["roll-dice"],
       },
     });
-  });
-
-  it("classic never sends skills", () => {
-    const streamed = request(
-      "classic",
-      "stream",
-      ["eve_retrieval"],
-      undefined,
-      ["roll-dice"],
-    );
-    expect(streamed.url).toBe("/conversations/conv-1/stream_messages");
-    expect(streamed.payload).not.toHaveProperty("skills");
-    expect(streamed.payload).not.toHaveProperty("public_mcp_servers");
-
-    const blocking = request("classic", "sync", [], undefined, ["roll-dice"]);
-    expect(blocking.url).toBe("/conversations/conv-1/messages");
-    expect(blocking.payload).not.toHaveProperty("skills");
   });
 });

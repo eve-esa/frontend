@@ -1,11 +1,10 @@
-import { flagOn, flagOrEnvOn } from "../pages";
+import { flagOrEnvOn } from "../pages";
 import { expect, test } from "../fixtures";
 import { QUESTION, lastPersistedTurn } from "./conversation";
 
 test.describe("answer with sources @dev", () => {
   test("an answer shows sources and persists its documents", async ({ chat, api }) => {
     const config = await chat.servedConfig();
-    const agentic = flagOn(config, "FEATURE_AGENTIC_CHAT", true);
     const agentSteps = flagOrEnvOn(config, "FEATURE_AGENT_STEPS", false);
     const sidebar = flagOrEnvOn(config, "FEATURE_TRACE_SIDEBAR", false);
 
@@ -18,15 +17,9 @@ test.describe("answer with sources @dev", () => {
     const uiSources = await chat.messages.sourcesCount();
     expect(uiSources).toBeGreaterThan(0);
 
-    if (agentic) {
-      // Agentic route: the trace replaces the rewritten query label; inline agent steps with
-      // FEATURE_AGENT_STEPS on, the footer Trace button with it off or FEATURE_TRACE_SIDEBAR on.
-      await chat.messages.expectTrace(agentSteps, sidebar);
-    } else {
-      // Classic route (prod at 1.0.0): rewritten query shown, no trace of either kind.
-      expect(await chat.messages.hasSearchedForLabel()).toBe(true);
-      await chat.messages.expectNoTrace();
-    }
+    // Every turn is agentic (the classic routes are gone): inline agent steps with
+    // FEATURE_AGENT_STEPS on, the footer Trace button with it off or FEATURE_TRACE_SIDEBAR on.
+    await chat.messages.expectTrace(agentSteps, sidebar);
 
     await expect
       .poll(async () => (await lastPersistedTurn(api, conversationId)).documents, {

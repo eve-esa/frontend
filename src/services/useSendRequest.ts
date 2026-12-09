@@ -52,7 +52,6 @@ import {
   applyToolResult,
   closeReasoning,
 } from "@/utilities/toolActivity";
-import type { MessagePipeline } from "@/utilities/messageEndpoint";
 import { shouldToastStreamError } from "@/utilities/streamError";
 import {
   documentErrorMessage,
@@ -71,7 +70,6 @@ import {
   rememberStoppedPartial,
 } from "@/utilities/stoppedPartials";
 import {
-  AGENTIC_CHAT_ENABLED,
   AGENT_STEPS_ENABLED,
   INLINE_CITATIONS_ENABLED,
   STORAGE_QUOTA_ENABLED,
@@ -92,13 +90,10 @@ import {
   withBusyRetry,
 } from "./serviceBusy";
 
-// FEATURE_AGENTIC_CHAT. The classic pipeline ignores MCP servers and skills,
-// so both are read only for agentic turns.
-const PIPELINE: MessagePipeline = AGENTIC_CHAT_ENABLED ? "agentic" : "classic";
-const selectedMcpServers = () =>
-  PIPELINE === "agentic" ? getSelectedMcpServerNames() : [];
-const selectedSkills = () =>
-  PIPELINE === "agentic" ? getSelectedSkillNames() : [];
+// Every turn goes to the agentic pipeline (the classic routes are deprecated,
+// backend #307), so the selected MCP servers and skills always go with it.
+const selectedMcpServers = () => getSelectedMcpServerNames();
+const selectedSkills = () => getSelectedSkillNames();
 
 type SendRequestProps = {
   query: string;
@@ -154,7 +149,6 @@ export const sendRequest = async ({
   const { url, payload } = buildMessageRequest({
     conversationId,
     mode: "sync",
-    pipeline: PIPELINE,
     mcpServers: selectedMcpServers(),
     skills: selectedSkills(),
     query,
@@ -407,13 +401,11 @@ export const useSendRequest = (conversationId?: string) => {
         models ??
         queryClient.getQueryData<ModelListResponse>([QUERY_KEYS.models]);
 
-      // Both pipelines stream the same SSE events (status, requery, token,
-      // final, error), so one parser below serves both; tool_call,
-      // tool_result, and summarizing only ever arrive on the agentic one.
+      // The agentic stream: status, requery, token, final and error frames,
+      // plus tool_call, tool_result and summarizing.
       const { url: streamUrl, payload } = buildMessageRequest({
         conversationId,
         mode: "stream",
-        pipeline: PIPELINE,
         mcpServers: selectedMcpServers(),
         skills: selectedSkills(),
         query,
@@ -659,8 +651,7 @@ export const useSendRequest = (conversationId?: string) => {
           documents: [],
           answer: finalAnswer || "",
           query: payload.query,
-          // The model the request named, not the stored selection: on the
-          // classic pipeline a custom selection is replaced before sending.
+          // The model the request named, not the stored selection.
           request_input: {
             llm_type: payload.llm_type ?? null,
             custom_model_id: payload.custom_model_id ?? null,
