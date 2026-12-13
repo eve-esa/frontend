@@ -11,6 +11,7 @@ export { OidcStorage } from "./OidcStorage";
 export { PendingApprovalPage } from "./PendingApprovalPage";
 export { ProfileDialog } from "./ProfileDialog";
 export { ProfileRequiredDialog } from "./ProfileRequiredDialog";
+export { ReportBugDialog } from "./ReportBugDialog";
 export { SettingsPanel } from "./SettingsPanel";
 export {
   isSettingsUrl,
