@@ -90,6 +90,7 @@ export const ReportBugForm = ({
               same as the chat composer. */}
           <Textarea
             id="report-bug-description"
+            data-testid="report-bug-description"
             ref={textareaRef}
             data-private
             value={description}
@@ -132,7 +133,11 @@ export const ReportBugForm = ({
       </p>
 
       {submitError && (
-        <p className="text-sm text-red-500" role="alert">
+        <p
+          data-testid="report-bug-error"
+          className="text-sm text-red-500"
+          role="alert"
+        >
           {submitError}
         </p>
       )}
@@ -147,6 +152,7 @@ export const ReportBugForm = ({
           size="md"
           type="submit"
           className="min-w-[100px]"
+          data-testid="report-bug-send"
         >
           {isSubmitting ? "Sending..." : "Send"}
         </Button>
@@ -211,7 +217,10 @@ export const ReportBugDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="md:!max-w-[720px] max-h-[90vh] overflow-hidden">
+      <DialogContent
+        data-testid="report-bug-dialog"
+        className="md:!max-w-[720px] max-h-[90vh] overflow-hidden"
+      >
         <DialogHeader>
           <DialogTitle>Report a bug</DialogTitle>
         </DialogHeader>

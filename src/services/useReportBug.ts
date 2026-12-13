@@ -316,7 +316,9 @@ export const useReportBug = (onSuccess?: (data: BugReportResponse) => void) => {
     mutationKey: [MUTATION_KEYS.reportBug],
     mutationFn: (params: ReportBugParams) => httpReportBug(params),
     onSuccess: (data) => {
-      toast.success("Thank you, your report was sent.");
+      toast.success("Thank you, your report was sent.", {
+        testId: "report-bug-sent",
+      });
       onSuccess?.(data);
     },
   });
