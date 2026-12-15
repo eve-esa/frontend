@@ -1,3 +1,4 @@
+import { forgetPrepared, preparedToken } from "./documentDrafts";
 import { isAxiosError } from "axios";
 import type { ImageAttachment } from "@/types";
 import api from "./axios";
@@ -52,6 +53,7 @@ export type SentDocuments = {
   documents: ImageAttachment[];
   jobs: SentJob[];
   skipped?: string[];
+  prepared?: Record<string, { pages?: number; parse_seconds?: number | null }>;
 };
 
 export type UploadOptions = {
@@ -66,7 +68,7 @@ export type UploadOptions = {
 };
 
 /**
- * Upload files as documents of a conversation, one request per file. A file
+ * Attach prepared drafts by handle, or upload one file per request. A file
  * can be 100 MB: one request each keeps a request well inside the edge's
  * timeout, lets each chip show its own progress, and lets Stop abort the one
  * in flight. With background ingest the backend stores each file and queues
@@ -81,15 +83,22 @@ export const uploadConversationDocuments = async (
   const sent: SentDocuments = { documents: [], jobs: [], skipped: [] };
   for (const file of files) {
     onStart?.(file);
-    const formData = new FormData();
-    formData.append("files", file);
-    const { data } = await api.post(`/conversations/${conversationId}/documents`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-      signal,
-      onUploadProgress: (event) => {
-        if (event.total) onProgress?.(file, Math.min(1, event.loaded / event.total));
-      },
-    });
+    const token = preparedToken(file);
+    const attach = () => {
+      if (token) {
+        return api.post(`/local-parser/drafts/${token}/attach/${conversationId}`, null, { signal });
+      }
+      const formData = new FormData();
+      formData.append("files", file);
+      return api.post(`/conversations/${conversationId}/documents`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        signal,
+        onUploadProgress: (event) => {
+          if (event.total) onProgress?.(file, Math.min(1, event.loaded / event.total));
+        },
+      });
+    };
+    const { data } = await attach();
     const documents = (data.documents ?? []).map(
       (doc: { document_id: string; name: string | null }): ImageAttachment => {
         // The 201 body reads the row's name, which can be null: a good upload must not fail here.
@@ -105,6 +114,7 @@ export const uploadConversationDocuments = async (
       },
     );
     onUploaded?.(file, documents);
+    forgetPrepared(file);
     sent.documents.push(...documents);
     if (typeof data.job_id === "string" && data.job_id) {
       sent.jobs.push({

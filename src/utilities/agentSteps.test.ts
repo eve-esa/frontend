@@ -322,7 +322,7 @@ describe("stored fallback", () => {
 });
 
 describe("the document steps of a saved message", () => {
-  it("rebuilds Uploaded and Read rows, with pages and the parse time, ahead of the model's steps", async () => {
+  it("rebuilds upload and parse completion with pages and duration before the model steps", async () => {
     const { buildStepsFromTrace, withDocumentSteps } = await import("./agentSteps");
     const trace = [
       {
@@ -338,7 +338,7 @@ describe("the document steps of a saved message", () => {
 
     expect(view.rows.slice(0, 2).map((r) => [r.kind, r.title, r.status, r.durationS])).toEqual([
       ["document", "Uploaded paper.pdf", "done", null],
-      ["document", "Read paper.pdf · 7 pages", "done", 48.9],
+      ["document", "Parsing completed · paper.pdf · 7 pages", "done", 48.9],
     ]);
     // The model's own steps follow, unchanged.
     const model = buildStepsFromTrace(trace).rows;

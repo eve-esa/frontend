@@ -39,6 +39,18 @@ afterEach(() => {
 });
 
 describe("waitForIngestJob", () => {
+  it("checks prepared uploads early before resuming the normal interval", async () => {
+    mocks.get.mockResolvedValueOnce(job("queued")).mockResolvedValueOnce(job("running"))
+      .mockResolvedValueOnce(job("parsing")).mockResolvedValueOnce(job("done"));
+    const run = waitForIngestJob("c1", "j1");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1000 + POLL_MS - 1);
+    expect(mocks.get).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(run).resolves.toMatchObject({ status: "done" });
+  });
+
   it("polls until the job is done", async () => {
     mocks.get.mockResolvedValueOnce(job("parsing")).mockResolvedValueOnce(job("done"));
     const run = waitForIngestJob("c1", "j1");

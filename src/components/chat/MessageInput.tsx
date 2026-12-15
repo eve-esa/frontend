@@ -78,6 +78,7 @@ import {
 import { httpCreateConversation } from "@/services/useCreateConversation";
 import { LOCAL_STORAGE_DRAFT_NEW_CONVERSATION } from "@/utilities/localStorage";
 import { serializeDraftNewConversation } from "@/utilities/draftNewConversation";
+import { useDocumentDrafts } from "@/services/useDocumentDrafts";
 import { StagedDocuments } from "./StagedDocuments";
 
 // The chat route's path, as in useReportBug.ts. Importing @/utilities/routes here would pull every
@@ -246,10 +247,10 @@ export const MessageInput = ({
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const { mutateAsync: uploadImage } = useUploadImage();
   const navigate = useNavigate();
-  // PDF, TXT and MD become documents of this conversation. They stay here,
-  // removable and not uploaded, until Send: then they are uploaded, parsed in
-  // the background, and the question waits for them.
+  // Local drafts can finish processing before Send without creating a conversation.
   const [stagedDocuments, setStagedDocuments] = useState<File[]>([]);
+  const drafts = useDocumentDrafts(stagedDocuments);
+  const [creatingChat, setCreatingChat] = useState(false);
 
   // Staged files belong to the conversation they were picked in: a switch to
   // another one drops them rather than uploading them there on Send. Chat is
@@ -258,6 +259,7 @@ export const MessageInput = ({
   useEffect(() => {
     if (stagedForRef.current === conversationId) return;
     stagedForRef.current = conversationId;
+    setCreatingChat(false);
     setStagedDocuments([]);
   }, [conversationId]);
 
@@ -272,8 +274,9 @@ export const MessageInput = ({
     setStagedDocuments((prev) => [
       ...prev,
       ...fitting.filter(
-        (file) =>
-          !prev.some((p) => p.name === file.name && p.size === file.size),
+        (file, i) =>
+          !prev.some((p) => p.name === file.name && p.size === file.size) &&
+          fitting.findIndex((p) => p.name === file.name && p.size === file.size) === i,
       ),
     ]);
   }, []);
@@ -282,7 +285,7 @@ export const MessageInput = ({
     setStagedDocuments((prev) => prev.filter((p) => p !== file));
   }, []);
 
-  const isUploading = attachments.some((a) => a.status === "uploading");
+  const isUploading = creatingChat || drafts.blocked || attachments.some((a) => a.status === "uploading");
 
   // A refused send (overloaded backend, twice, or Stop during the countdown)
   // comes back here: text and attachments return to the composer, ahead of
@@ -473,19 +476,21 @@ export const MessageInput = ({
       .filter((a) => a.status === "done" && a.uploaded)
       .map((a) => a.uploaded as ImageAttachment);
 
-    // Staged documents go up with the turn: it uploads and reads them as its
-    // first steps (useSendRequest), so their progress shows in the steps block.
+    // The same File identity carries its prepared handle to the send service.
     const documentFiles = stagedDocuments.length > 0 ? stagedDocuments : undefined;
     if (documentFiles && !conversationId) {
-      // New chat: the conversation is made now, the chat opens it and sends
-      // the question with these files (they wait in memory, not in the draft).
+      // Create the conversation only on Send. The prepared handles travel
+      // with the same File objects, never through the persisted text draft.
       let created: string;
+      setCreatingChat(true);
       try {
         created = (await httpCreateConversation(data.input)).id as string;
       } catch (error) {
+        setCreatingChat(false);
         toast.error(documentErrorMessage(error, "The conversation could not be created."));
         return;
       }
+      drafts.handOff();
       stashPendingDocuments(created, documentFiles);
       setStagedDocuments([]);
       localStorage.setItem(
@@ -503,7 +508,10 @@ export const MessageInput = ({
       navigate(generatePath(CHAT_PATH, { conversationId: created }));
       return;
     }
-    if (documentFiles) setStagedDocuments([]);
+    if (documentFiles) {
+      drafts.handOff();
+      setStagedDocuments([]);
+    }
 
     if (conversationId) {
       clearBusyNotice(conversationId);
@@ -931,6 +939,9 @@ export const MessageInput = ({
 
             <StagedDocuments
               files={stagedDocuments}
+              disabled={creatingChat}
+              statuses={drafts.statuses}
+              onRetry={drafts.retry}
               onRemove={unstageDocument}
             />
 

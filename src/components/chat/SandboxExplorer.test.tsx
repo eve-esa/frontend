@@ -152,6 +152,39 @@ describe("conversationFileUrl", () => {
 });
 
 describe("withoutParserInternals", () => {
+  it("offers on-demand images for a compact PDF and hides its report", () => {
+    const html = render({
+      status: sandbox(),
+      live: listing([]),
+      saved: listing(["original.pdf", "run.json", "document.md", "geometry.jsonl.gz", "pages.jsonl"]
+        .map(name => "uploads/hybrid/" + name)),
+    });
+    expect(html).toContain("View PDF images");
+    expect(html).not.toContain("run.json");
+    expect(html).toContain("original.pdf");
+  });
+
+  it("shows Hybrid exports only for the upload with a run manifest", async () => {
+    const { withoutParserInternals } = await import("./SandboxExplorer");
+    const files = [
+      "original.pdf",
+      "document.md",
+      "document.json",
+      "pages.jsonl",
+      "source-text.jsonl",
+      "geometry.jsonl.gz",
+      "images/p0001-01.png",
+      "portable.md",
+      "layout.html",
+      "bundle.zip",
+      "run.json",
+    ].map((name) => "uploads/hybrid/" + name);
+    const result = withoutParserInternals(
+      listing([...files, "uploads/other/document.json", "uploads/other/images/p1.png"]),
+    );
+    expect(result.items.map((item) => item.path)).toEqual(files.filter(path => !path.endsWith("run.json")));
+  });
+
   it("hides the parser's backend files and keeps the original and document.md", async () => {
     const { withoutParserInternals } = await import("./SandboxExplorer");
     const kept = withoutParserInternals(

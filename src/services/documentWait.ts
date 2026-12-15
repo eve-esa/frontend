@@ -8,6 +8,8 @@ import { fetchIngestJob, type IngestJob } from "./useConversationDocuments";
  */
 
 export const POLL_MS = 3000;
+// Prepared uploads often finish within a second of attachment.
+const EARLY_POLLS_MS = [600, 1000];
 // A poll that fails on the server or the network backs off up to this.
 export const MAX_BACKOFF_MS = 30_000;
 // The backend owns the deadline: it fails a job with no parser result after
@@ -84,19 +86,20 @@ export const waitForIngestJob = async (
   waits.set(conversationId, wait);
   const started = Date.now();
   let delay = POLL_MS;
+  let pending = 0;
   try {
     for (;;) {
       if (wait.canceled) throw new DocumentWaitCanceled();
       try {
         const job = await fetchIngestJob(jobId);
         if (job.status === "done" || job.status === "failed") return job;
-        delay = POLL_MS;
+        delay = EARLY_POLLS_MS[pending++] ?? POLL_MS;
       } catch (error) {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         if (status !== undefined && status >= 400 && status < 500) {
           return failedJob(jobId);
         }
-        delay = Math.min(delay * 2, MAX_BACKOFF_MS);
+        delay = Math.min(Math.max(POLL_MS, delay) * 2, MAX_BACKOFF_MS);
       }
       if (Date.now() - started > MAX_WAIT_MS) return failedJob(jobId);
       await pause(delay, wait);

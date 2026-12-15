@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   faArrowsRotate,
   faDownload,
@@ -28,15 +28,21 @@ type SandboxExplorerProps = {
 
 const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-// The parser's structure of an attached document (and pages.json and images/ from earlier
-// parsers): backend files, read by neither the user nor the model. The original and
-// document.md stay listed.
-const PARSER_INTERNALS = /^uploads\/[^/]+\/(document\.json$|pages\.json$|images\/)/;
+// Legacy parsers also wrote private intermediate files. A Hybrid run includes
+// run.json and publishes its structured document and image assets for download.
+const LEGACY_OUTPUT = /^(uploads\/[^/]+\/)(document\.json$|pages\.json$|images\/)/;
 
-export const withoutParserInternals = (listing: FileListing): FileListing => ({
-  ...listing,
-  items: listing.items.filter((item) => !PARSER_INTERNALS.test(item.path)),
-});
+export const withoutParserInternals = (listing: FileListing): FileListing => {
+  const paths = new Set(listing.items.map((item) => item.path));
+  return {
+    ...listing,
+    items: listing.items.filter(({ path }) => {
+      const match = LEGACY_OUTPUT.exec(path);
+      if (/^uploads\/[^/]+\/run\.json$/.test(path)) return false;
+      return !match || paths.has(match[1] + "run.json");
+    }),
+  };
+};
 
 /** "in 8 minutes" or "3 minutes ago", against now. */
 export const relativeTime = (iso: string, now: number = Date.now()): string => {
@@ -156,13 +162,82 @@ const StatusCard = ({ sandbox }: { sandbox: Sandbox }) => {
   );
 };
 
+type Crop = { page: number; role: string };
+
+const PdfRegions = ({ id, folder }: { id: string; folder: string }) => {
+  const [regions, setRegions] = useState<[string, Crop][]>();
+  const [selected, setSelected] = useState("");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  const load = async (name?: string) => {
+    setBusy(true);
+    setError("");
+    setUrl("");
+    try {
+      if (!name) {
+        const { data } = await api.get<{ image_index?: Record<string, Crop> }>(
+          conversationFileUrl(id, folder + "/run.json"),
+        );
+        const list = Object.entries(data.image_index ?? {});
+        setRegions(list);
+        setSelected(list[0]?.[0] ?? "");
+      } else {
+        const { data } = await api.get<Blob>(
+          conversationFileUrl(id, folder + "/images/" + name), { responseType: "blob" },
+        );
+        setUrl(URL.createObjectURL(data));
+      }
+    } catch {
+      setError("Could not load PDF images. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="ml-7 flex flex-col gap-2 py-1 text-sm">
+      {!regions ? (
+        <button type="button" className="self-start text-primary-200 underline" disabled={busy}
+          onClick={() => void load()}>View PDF images</button>
+      ) : regions.length === 0 ? (
+        <span>No image regions in this PDF.</span>
+      ) : (
+        <>
+          <select aria-label="PDF image region" className="rounded bg-primary-800 p-1 text-natural-50"
+            value={selected} disabled={busy}
+            onChange={e => { setSelected(e.target.value); setUrl(""); setError(""); }}>
+            {regions.map(([name, region]) => (
+              <option key={name} value={name}>Page {region.page} · {region.role} · {name}</option>
+            ))}
+          </select>
+          {url ? (
+            <a href={url} download={selected} className="text-primary-200 underline">
+              <img src={url} alt={selected} className="mb-1 max-h-64 max-w-full bg-white" />
+              Download image
+            </a>
+          ) : (
+            <button type="button" disabled={busy} className="self-start text-primary-200 underline"
+              onClick={() => void load(selected)}>Preview image</button>
+          )}
+        </>
+      )}
+      {busy && <Spinner size="xs" />}
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+};
+
 const TreeRows = ({
   nodes,
   depth,
   onDownload,
+  conversationId,
 }: {
   nodes: FileTreeNode[];
   depth: number;
+  conversationId?: string;
   onDownload?: (path: string, name: string) => void;
 }) => (
   <ul className="flex flex-col">
@@ -202,7 +277,13 @@ const TreeRows = ({
                 {node.fileCount} · {formatBytes(node.size)}
               </span>
             </summary>
-            <TreeRows nodes={node.children} depth={depth + 1} onDownload={onDownload} />
+            <TreeRows nodes={node.children} depth={depth + 1} onDownload={onDownload}
+              conversationId={conversationId} />
+            {conversationId && /^uploads\/[^/]+$/.test(node.path)
+              && node.children.some(child => child.name === "geometry.jsonl.gz")
+              && !node.children.some(child => child.name === "images") && (
+                <PdfRegions key={conversationId + node.path} id={conversationId} folder={node.path} />
+              )}
           </details>
         )}
       </li>
@@ -214,8 +295,10 @@ const Listing = ({
   listing,
   onDownload,
   testId,
+  conversationId,
 }: {
   listing: FileListing;
+  conversationId?: string;
   onDownload?: (path: string, name: string) => void;
   testId: string;
 }) => (
@@ -226,7 +309,8 @@ const Listing = ({
     {listing.items.length === 0 ? (
       <Notice>No files.</Notice>
     ) : (
-      <TreeRows nodes={buildFileTree(listing.items)} depth={0} onDownload={onDownload} />
+      <TreeRows nodes={buildFileTree(listing.items)} depth={0} onDownload={onDownload}
+        conversationId={conversationId} />
     )}
   </div>
 );
@@ -336,14 +420,15 @@ export const SandboxExplorer = ({ onToggle, conversationId }: SandboxExplorerPro
             <Section title="Saved files" count={savedListing?.items.length}>
               {saved.isPending ? (
                 <Spinner size="xs" />
-              ) : saved.isError ? (
+              ) : saved.isError || !savedListing ? (
                 <Notice tone="error">
                   Could not list the saved files
                   {errorStatus(saved.error) ? ` (${errorStatus(saved.error)})` : ""}.
                 </Notice>
               ) : (
                 <Listing
-                  listing={withoutParserInternals(saved.data)}
+                  listing={savedListing}
+                  conversationId={conversationId}
                   onDownload={downloadSaved}
                   testId="sandbox-saved-files"
                 />

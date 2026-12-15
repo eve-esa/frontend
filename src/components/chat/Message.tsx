@@ -457,6 +457,8 @@ export const Message = ({
                   : null
               }
               workS={turnTimeS(message.metadata)}
+              responseS={message.metadata?.latencies?.total_latency}
+              firstTokenS={message.metadata?.latencies?.first_token_latency}
               documents={sentDocumentSteps(message.attachments)}
               conversationId={message.conversation_id ?? null}
               onOpenMyCollections={onOpenMyCollections}

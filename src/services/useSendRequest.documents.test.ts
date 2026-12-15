@@ -291,6 +291,94 @@ describe("a turn that uploads its staged documents", () => {
   const steps = () =>
     (lastMessage()?.tool_activity ?? []).map((step) => `${step.label} [${step.state}${step.status ? `:${step.status}` : ""}]`);
 
+  it("waits for all draft files after Send, then attaches once and answers once", async () => {
+    const { options, wait } = await load();
+    const { rememberDraft } = await import("./documentDrafts");
+    const file = paper();
+    const scan = new File(["pdf"], "scan.pdf");
+    rememberDraft(file, "first");
+    rememberDraft(scan, "second");
+    mocks.get.mockResolvedValueOnce({ data: { stage: "ready", total: 5, parse_seconds: 0.811 } })
+      .mockResolvedValueOnce({ data: { stage: "extract", done: 2, total: 6 } })
+      .mockResolvedValueOnce({ data: { stage: "ready" } });
+    mocks.post.mockResolvedValueOnce({ data: { documents: [{ document_id: "d1" }] } })
+      .mockResolvedValueOnce({ data: { documents: [{ document_id: "d2" }] } });
+    const vars = { ...variables(undefined), documentFiles: [file, scan] };
+    await options.onMutate(vars);
+    const pending = options.mutationFn(vars);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(wait.isDocumentWaitActive("conv-1")).toBe(true);
+    expect(lastMessage()?.reading_documents).toContain("2 of 6 pages");
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.postStream).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    expect(mocks.post.mock.calls.map(([url]) => url)).toEqual([
+      "/local-parser/drafts/first/attach/conv-1",
+      "/local-parser/drafts/second/attach/conv-1",
+    ]);
+    expect(mocks.postStream).toHaveBeenCalledTimes(1);
+    expect(lastMessage()?.tool_activity?.find((step) => step.id === "document-read-d1")).toMatchObject({
+      label: "Parsing completed · paper.pdf · 5 pages", documentParseS: 0.811, durationMs: 811,
+    });
+    expect(sentPayload().document_ids).toEqual(["d1", "d2"]);
+  });
+
+  it("Stop during draft processing restores the question and retains its upload", async () => {
+    const { options, busy, wait } = await load();
+    const { rememberDraft, preparedToken } = await import("./documentDrafts");
+    const file = paper();
+    rememberDraft(file, "existing");
+    mocks.get.mockResolvedValue({ data: { stage: "layout", done: 3, total: 6 } });
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+    const result = options.mutationFn(vars).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10);
+    wait.cancelDocumentWait("conv-1");
+    const error = await result;
+    expect(error).toBeInstanceOf(wait.DocumentWaitCanceled);
+    options.onError(error, vars);
+    expect(busy.takeBusyDraft("conv-1")).toMatchObject({ text: vars.query, documents: [file] });
+    expect(preparedToken(file)).toBe("existing");
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.postStream).not.toHaveBeenCalled();
+  });
+
+  it("restores all drafts on a parser failure without attaching a partial batch", async () => {
+    const { options, busy } = await load();
+    const { rememberDraft } = await import("./documentDrafts");
+    const file = paper();
+    const scan = new File(["broken"], "scan.pdf");
+    rememberDraft(file, "first");
+    rememberDraft(scan, "second");
+    mocks.get.mockResolvedValueOnce({ data: { stage: "ready" } })
+      .mockResolvedValueOnce({ data: { stage: "failed", message: "Unreadable PDF" } });
+    const vars = { ...variables(undefined), documentFiles: [file, scan] };
+    await options.onMutate(vars);
+    const error = await options.mutationFn(vars).catch((e: unknown) => e);
+    options.onError(error, vars);
+    expect(mocks.toastError).toHaveBeenCalledWith("scan.pdf: Unreadable PDF", undefined);
+    expect(busy.takeBusyDraft("conv-1")).toMatchObject({ text: vars.query, documents: [file, scan] });
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.postStream).not.toHaveBeenCalled();
+  });
+
+  it("does not generate if the final document save fails", async () => {
+    const { options, busy } = await load();
+    const { rememberDraft } = await import("./documentDrafts");
+    const file = paper();
+    rememberDraft(file, "prepared");
+    mocks.get.mockResolvedValueOnce({ data: { stage: "ready" } })
+      .mockResolvedValueOnce({ data: { job_id: "j1", status: "failed", error_code: "document_ingest_failed" } });
+    mocks.post.mockResolvedValue({ data: { job_id: "j1", documents: [{ document_id: "d1" }] } });
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+    const error = await options.mutationFn(vars).catch((e: unknown) => e);
+    options.onError(error, vars);
+    expect(busy.takeBusyDraft("conv-1")?.text).toBe(vars.query);
+    expect(mocks.postStream).not.toHaveBeenCalled();
+  });
+
   it("shows the upload's progress, then the parse, as steps, and sends the document", async () => {
     const { options } = await load();
     const file = paper();
@@ -312,7 +400,7 @@ describe("a turn that uploads its staged documents", () => {
     await options.mutationFn(vars);
 
     expect(during).toEqual(["Uploading paper.pdf · 42% [running]"]);
-    expect(steps()).toEqual(["Uploaded paper.pdf [done:ok]", "Read paper.pdf [done:ok]"]);
+    expect(steps()).toEqual(["Uploaded paper.pdf [done:ok]", "Parsing completed · paper.pdf [done:ok]"]);
     expect(lastMessage()?.attachments?.map((a) => a.id)).toEqual(["d1"]);
     expect(sentPayload().document_ids).toEqual(["d1"]);
   });

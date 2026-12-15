@@ -31,3 +31,6 @@ dist-ssr
 e2e/report/
 e2e/.auth/
 e2e/.results/
+
+# Local parser testing page
+/parser-local.html

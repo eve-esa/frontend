@@ -1,3 +1,4 @@
+import { ArtifactDownloadChip } from "@/components/ui/ArtifactDownloadChip";
 import {
   faBug,
   faBullseye,
@@ -435,6 +436,12 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
   const renderableHallucinationSources =
     getRenderableDocuments(hallucinationSources);
   const hasSources = !hideSources && renderableDocuments.length > 0;
+  // Uploaded PDFs bypass retrieval. A stored parser route, not attachment
+  // presence alone, confirms that the answer used the file.
+  const source = message.metadata?.prompts?.source;
+  const parserAnswer = source === "parser_overview" || source === "parser_excerpt" || source === "parser_table";
+  const uploads = (message.attachments ?? []).filter((file) => file.kind === "document");
+  const sourceFile = parserAnswer && uploads.length === 1 ? uploads[0] : null;
   const hasTrace = message?.trace?.length;
   const generatedWithTools =
     !hasSources &&
@@ -481,7 +488,13 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
               sidebar) the labels used to break one word per line and the
               buttons overflowed into a horizontal scrollbar. */}
           <div className="flex flex-wrap items-center gap-2">
-            {hideSources ? null : hasSources ? (
+            {parserAnswer && !hasSources ? (
+              <div data-testid="message-document-source" className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 text-sm">
+                <FontAwesomeIcon icon={faBullseye} className="size-3" />
+                <span>{sourceFile ? "Source" : "Source — uploaded document"}</span>
+                {sourceFile && <ArtifactDownloadChip href={sourceFile.url} filename={sourceFile.filename} />}
+              </div>
+            ) : hideSources ? null : hasSources ? (
               <Button
                 variant="primary"
                 data-testid="message-sources-button"
@@ -504,7 +517,7 @@ export const MessageFooter = ({ message, hideSources = false }: MessageFooterPro
                 <span className="font-['NotesESA'] text-sm">
                   {generatedWithTools
                     ? "This answer was generated with tools"
-                    : "The message was generated without using sources"}
+                    : "No source citations available"}
                 </span>
               </div>
             )}

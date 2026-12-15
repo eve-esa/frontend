@@ -40,6 +40,7 @@ export type AgentStepStatus = "running" | "done" | "error" | "stopped" | "not_ru
 export type PlanItem = { text: string; status: "done" | "running" | "todo" };
 
 export type AgentStepRow = {
+  documentParseS?: number | null;
   key: string;
   kind: AgentStepKind;
   status: AgentStepStatus;
@@ -407,6 +408,7 @@ export const rowsFromActivity = (
     const row: AgentStepRow = {
       ...emptyRow(entry.id ?? `live-${index}`),
       ...classified,
+      ...(status === "done" && entry.documentParseS !== undefined ? { documentParseS: entry.documentParseS } : {}),
       status,
       tool: entry.tool ?? null,
       tier: entry.tier ?? null,
@@ -911,11 +913,21 @@ export const buildStepsFromTrace = (
 /** A conversation document a saved message was sent with (its stored attachment). */
 export type SentDocumentStep = { filename: string; pages?: number | null; parse_seconds?: number | null };
 
-/**
- * The document steps of a saved message: what "Uploading" and "Reading" ended
- * as while it ran ("Uploaded paper.pdf", "Read paper.pdf · 7 pages"), rebuilt
- * from the documents it was stored with. The trace has only the model's steps.
- */
+export const documentCompleteStep = (doc: SentDocumentStep) => {
+  const { filename, pages, parse_seconds: seconds } = doc;
+  const timed = typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0;
+  const parsed = timed || /\.pdf$/i.test(filename);
+  const count = pages ? ` · ${pages} ${pages === 1 ? "page" : "pages"}` : "";
+  return {
+    label: parsed ? `Parsing completed · ${filename}${count}` : `Read ${filename}${count}`,
+    ...(parsed ? { documentParseS: timed ? seconds : null } : {}),
+    state: "done" as const,
+    status: "ok" as const,
+    ...(timed ? { durationMs: seconds * 1000 } : {}),
+  };
+};
+
+/** Rebuild the same steps from stored attachments after a reload. */
 export const documentStepRows = (documents: readonly SentDocumentStep[]): AgentStepRow[] =>
   rowsFromActivity(
     documents.flatMap((doc, i) => [
@@ -923,17 +935,16 @@ export const documentStepRows = (documents: readonly SentDocumentStep[]): AgentS
       {
         id: `document-read-${i}`,
         kind: "document",
-        label: `Read ${doc.filename}${doc.pages ? ` · ${doc.pages} ${doc.pages === 1 ? "page" : "pages"}` : ""}`,
-        state: "done" as const,
-        status: "ok" as const,
-        ...(typeof doc.parse_seconds === "number" ? { durationMs: doc.parse_seconds * 1000 } : {}),
+        ...documentCompleteStep(doc),
       },
     ]),
   );
 
 /** *view* with the document steps of a saved message first. */
 export const withDocumentSteps = (view: AgentStepsView, documents: readonly SentDocumentStep[]): AgentStepsView =>
-  documents.length ? summarizeRows([...documentStepRows(documents), ...view.rows], view.totalS) : view;
+  documents.length
+    ? summarizeRows([...documentStepRows(documents), ...view.rows.filter((row) => row.kind !== "document" || row.status !== "done")], view.totalS)
+    : view;
 
 export const buildStepsFromActivity = (
   activity: readonly ToolActivityEntry[] | null | undefined,
