@@ -52,11 +52,16 @@ import {
   applyToolResult,
   closeReasoning,
 } from "@/utilities/toolActivity";
+import { DraftFailed, preparedToken, waitForDrafts } from "./documentDrafts";
+import { clearPendingTurn, savePendingTurn } from "./pendingTurn";
+import { draftLabel } from "@/utilities/draftStatus";
+import { documentCompleteStep } from "@/utilities/agentSteps";
 import { shouldToastStreamError } from "@/utilities/streamError";
 import {
   documentErrorMessage,
   documentOutcomes,
   JOB_ERROR_MESSAGES,
+  type IngestJob,
   type SentDocuments,
   uploadConversationDocuments,
 } from "./useConversationDocuments";
@@ -189,6 +194,14 @@ const jobErrorMessage = (code: string) =>
 // ---------------------------------------------------------------------------
 
 const uploadStepId = (index: number) => `document-upload-${index}`;
+// The chip of a file that is not a document of the conversation yet: no link.
+const pendingChip = (file: File, index: number): ImageAttachment => ({
+  id: uploadStepId(index),
+  url: "",
+  filename: file.name,
+  content_type: file.type || "application/octet-stream",
+  size: file.size,
+});
 const readStepId = (documentId: string) => `document-read-${documentId}`;
 
 const upsertStep = (msg: MessageType, step: ToolActivityEntry): MessageType => {
@@ -224,15 +237,41 @@ export const uploadTurnDocuments = async (
   const update = (fn: (msg: MessageType) => MessageType) =>
     updateLastTempMessage(queryClient, conversationId, fn);
   const startedAt = new Map<File, number>();
+  const prepared = new Map<File, { pages?: number; parse_seconds?: number | null }>();
+  const timings: NonNullable<SentDocuments["prepared"]> = {};
   const sentFiles = new Set<File>();
   const notSent = () => files.filter((file) => !sentFiles.has(file));
   try {
-    return await withDocumentUpload(conversationId, (signal) =>
-      uploadConversationDocuments(conversationId, files, {
+    return await withDocumentUpload(conversationId, async (signal) => {
+      // Send owns the draft handles now. Show real parser stages on the pending
+      // question, then attach the whole batch using the original uploads.
+      if (files.some(preparedToken)) {
+        await waitForDrafts(files, signal, (file, status) => {
+          const ready = status.stage === "ready";
+          if (ready && /\.pdf$/i.test(file.name)) {
+            prepared.set(file, { pages: status.total, parse_seconds: status.parse_seconds });
+          }
+          const text = `${draftLabel(status)} \u00b7 ${file.name}`;
+          if (!startedAt.has(file)) startedAt.set(file, Date.now());
+          update((msg) => ({
+            ...upsertStep(msg, {
+              id: uploadStepId(files.indexOf(file)),
+              kind: "document",
+              label: text,
+              state: ready ? "done" : "running",
+              startedAtMs: startedAt.get(file),
+            }),
+            reading_documents: ready ? msg.reading_documents : text,
+          }));
+        });
+        signal.throwIfAborted();
+      }
+      const sent = await uploadConversationDocuments(conversationId, files, {
         signal,
         onStart: (file) => {
+          if (prepared.has(file)) return;
           startedAt.set(file, Date.now());
-          const text = `Uploading ${file.name}`;
+          const text = preparedToken(file) ? `Attaching ${file.name}` : `Uploading ${file.name}`;
           update((msg) => ({
             ...upsertStep(msg, {
               id: uploadStepId(files.indexOf(file)),
@@ -253,27 +292,49 @@ export const uploadTurnDocuments = async (
         },
         onUploaded: (file, documents) => {
           sentFiles.add(file);
-          update((msg) => ({
-            ...upsertStep(msg, {
+          const parsed = prepared.get(file);
+          update((msg) => {
+            let next = upsertStep(msg, {
               id: uploadStepId(files.indexOf(file)),
               kind: "document",
               label: `Uploaded ${file.name}`,
               state: "done",
               status: "ok",
               endedAtMs: Date.now(),
-            }),
-            attachments: [...(msg.attachments ?? []), ...documents],
-          }));
+            });
+            if (parsed) {
+              for (const doc of documents) {
+                timings[doc.id] = parsed;
+                next = upsertStep(next, {
+                  id: readStepId(doc.id),
+                  kind: "document",
+                  ...documentCompleteStep({ filename: doc.filename, ...parsed }),
+                });
+              }
+            }
+            const pending = uploadStepId(files.indexOf(file));
+            const chips = msg.attachments ?? [];
+            return {
+              ...next,
+              attachments: chips.some((chip) => chip.id === pending)
+                ? chips.flatMap((chip) => (chip.id === pending ? documents : [chip]))
+                : [...chips, ...documents],
+            };
+          });
         },
-      }),
-    );
+      });
+      if (prepared.size) sent.prepared = timings;
+      return sent;
+    });
   } catch (error) {
     if (error instanceof DocumentWaitCanceled) {
       throw Object.assign(error, { documents: notSent() });
     }
     // Same toast as an image upload past the storage cap.
     toast.error(
-      documentErrorMessage(error, "The documents could not be uploaded."),
+      error instanceof DraftFailed
+        ? error.message
+        : documentErrorMessage(error, "The documents could not be uploaded."),
       isStorageQuotaError(error)
         ? storageSettingsLinkEnabled()
           ? {
@@ -301,9 +362,14 @@ export const waitForSentDocuments = async (
   queryClient: QueryClient,
   conversationId: string | undefined,
   sent: SentDocuments | undefined,
+  requireAll = false,
 ): Promise<string[] | undefined> => {
   if (!sent || !conversationId) return undefined;
   const ids = sent.documents.map((doc) => doc.id);
+  if (requireAll && (!ids.length || sent.skipped?.length)) {
+    toast.error("A document could not be attached. Please check your files and send again.");
+    throw new DocumentUploadFailed([]);
+  }
   if (sent.skipped?.length) {
     toast.error(
       `${sent.skipped.join(", ")}: ${jobErrorMessage("document_unreadable")} ${answeringWithout(sent.skipped.length)}`,
@@ -324,22 +390,40 @@ export const waitForSentDocuments = async (
   updateLastTempMessage(queryClient, conversationId, (msg) => ({
     ...sent.jobs
       .flatMap((job) => job.documentIds)
+      .filter((id) => !sent.prepared?.[id])
       .reduce((acc, id) => upsertStep(acc, readStep(id, { startedAtMs: Date.now() })), msg),
-    reading_documents: readingNotice(sent),
+    reading_documents: ids.every((id) => sent.prepared?.[id]) ? "Parsing completed. Saving documents…" : readingNotice(sent),
   }));
   const waited = new Set<string>();
   const ready: string[] = [];
   const failed: { id: string; code: string }[] = [];
-  for (const { jobId, documentIds } of sent.jobs) {
-    const job = await waitForIngestJob(conversationId, jobId);
+  const showPages = (job: IngestJob, documentIds: string[]) => {
+    for (const doc of job.documents ?? []) {
+      const { document_id: id, pages_done: done, pages_total: total } = doc;
+      if (!total || doc.status !== "processing" || !documentIds.includes(id)) continue;
+      const label = `${draftLabel({ stage: "extract", done, total })} \u00b7 ${names.get(id) ?? "the document"}`;
+      updateLastTempMessage(queryClient, conversationId, (msg) => ({
+        ...upsertStep(msg, readStep(id, { label })),
+        reading_documents: label,
+      }));
+    }
+  };
+  const outcomes = await Promise.all(sent.jobs.map(async ({ jobId, documentIds }) => {
+    const job = await waitForIngestJob(conversationId, jobId, (state) => showPages(state, documentIds));
     const outcome = documentOutcomes(job, documentIds);
-    ready.push(...outcome.ready);
-    failed.push(...outcome.failed);
-    documentIds.forEach((id) => waited.add(id));
     updateLastTempMessage(queryClient, conversationId, (msg) => {
       let next = msg;
       for (const id of outcome.ready) {
-        next = upsertStep(next, readStep(id, { label: `Read ${names.get(id) ?? "the document"}`, state: "done", status: "ok", endedAtMs: Date.now() }));
+        const parsed = job.documents?.find((doc) => doc.document_id === id);
+        next = upsertStep(next, readStep(id, {
+          ...documentCompleteStep({
+            filename: names.get(id) ?? "the document",
+            pages: parsed?.pages,
+            parse_seconds: parsed?.parse_seconds,
+            ...sent.prepared?.[id],
+          }),
+          endedAtMs: Date.now(),
+        }));
       }
       for (const { id, code } of outcome.failed) {
         next = upsertStep(next, readStep(id, {
@@ -353,6 +437,12 @@ export const waitForSentDocuments = async (
       }
       return next;
     });
+    return { ...outcome, documentIds };
+  }));
+  for (const outcome of outcomes) {
+    ready.push(...outcome.ready);
+    failed.push(...outcome.failed);
+    outcome.documentIds.forEach((id) => waited.add(id));
   }
   // Parsed during their upload (no job): ready already.
   ready.push(...ids.filter((id) => !waited.has(id)));
@@ -361,6 +451,10 @@ export const waitForSentDocuments = async (
       failed.length === sent.documents.length
         ? documentLabel(sent)
         : failed.map((f) => names.get(f.id) ?? f.id).join(", ");
+    if (requireAll) {
+      toast.error(`${label}: ${jobErrorMessage(failed[0].code)} Please check your files and send again.`);
+      throw new DocumentUploadFailed([]);
+    }
     toast.error(`${label}: ${jobErrorMessage(failed[0].code)} ${answeringWithout(failed.length)}`);
   }
   const dropped = new Set(failed.map((f) => f.id));
@@ -392,11 +486,21 @@ export const useSendRequest = (conversationId?: string) => {
       sentDocuments,
       documentFiles,
     }: SendRequestProps) => {
-      const sent =
-        documentFiles?.length && conversationId
-          ? await uploadTurnDocuments(queryClient, conversationId, documentFiles)
-          : sentDocuments;
-      const documentIds = await waitForSentDocuments(queryClient, conversationId, sent);
+      const requireAll = documentFiles?.some(preparedToken);
+      let documentIds: string[] | undefined;
+      if (documentFiles?.length && conversationId) {
+        savePendingTurn(conversationId, { query, settings, modelSelection, attachments, documentFiles });
+      }
+      try {
+        const sent =
+          documentFiles?.length && conversationId
+            ? await uploadTurnDocuments(queryClient, conversationId, documentFiles)
+            : sentDocuments;
+        documentIds = await waitForSentDocuments(queryClient, conversationId, sent, requireAll);
+      } finally {
+        // Sent now, or back in the composer.
+        if (conversationId) clearPendingTurn(conversationId);
+      }
       const cachedModels =
         models ??
         queryClient.getQueryData<ModelListResponse>([QUERY_KEYS.models]);
@@ -737,6 +841,7 @@ export const useSendRequest = (conversationId?: string) => {
         attachments: [
           ...(newMessage.attachments ?? []),
           ...(newMessage.sentDocuments?.documents ?? []),
+          ...(newMessage.documentFiles ?? []).map(pendingChip),
         ],
         // Only a background job is waited for: documents parsed during the
         // upload are ready already.
@@ -813,7 +918,9 @@ export const useSendRequest = (conversationId?: string) => {
         if (error instanceof DocumentWaitCanceled) {
           toast.info(
             (error as { documents?: File[] }).documents?.length
-              ? "Question not sent. The documents not uploaded yet are back in the box."
+              ? variables.documentFiles?.some(preparedToken)
+                ? "Question stopped. Your attachments are back in the composer."
+                : "Question not sent. The documents not uploaded yet are back in the box."
               : "Question not sent. The documents keep processing, ask again when you are ready.",
           );
         }

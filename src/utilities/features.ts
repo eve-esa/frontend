@@ -97,6 +97,10 @@ export const ATTACHMENTS_ENABLED = isEnabled("FEATURE_ATTACHMENTS", false);
 export const CONVERSATION_DOCUMENTS_ENABLED =
   ATTACHMENTS_ENABLED && isEnabled("FEATURE_CONVERSATION_DOCUMENTS", false);
 
+/** Documents are parsed as soon as they are attached, before Send, with the progress in the composer. */
+export const DOCUMENT_DRAFTS_ENABLED =
+  CONVERSATION_DOCUMENTS_ENABLED && isEnabled("FEATURE_DOCUMENT_DRAFTS", false);
+
 /**
  * The "Answered by" line under an answer, naming the model that produced it.
  *

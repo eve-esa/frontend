@@ -57,6 +57,8 @@ export type AgenticTraceStep = {
 // against the servers selected for the turn when the event arrives.
 export type ToolActivityEntry = {
   label: string;
+  /** Present only for a completed parse. Null when the parser supplied no clock. */
+  documentParseS?: number | null;
   tool?: string;
   query?: string;
   server?: string;
@@ -193,8 +195,10 @@ export type MessageType = {
       fallback_latency: number | null;
       hallucination_latency: number | null;
       total_latency: number | null;
+      first_token_latency?: number | null;
     };
     prompts: {
+      source?: string;
       guardrail_prompt: string | null;
       guardrail_result: string | null;
       is_rag_prompt: string | null;

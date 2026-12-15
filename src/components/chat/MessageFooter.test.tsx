@@ -31,6 +31,21 @@ const TRACE = "0af7651916cd43dd8448eb211c80319c";
 const CONVERSATION = "6ab522e6b3d679705f5b340a";
 const MESSAGE = "6ab522e6b3d679705f5b3402";
 
+describe("uploaded document sources", () => {
+  const attachments = [{ kind: "document", filename: "paper.pdf", url: "/conversations/c/documents/d/file", content_type: "application/pdf" }];
+  it.each(["parser_overview", "parser_excerpt", "parser_table"])("credits the file used by %s", async (source) => {
+    const metadata = { prompts: { source } } as MessageType["metadata"];
+    const html = await render(undefined, answer({ attachments, metadata }));
+    expect(html).toContain('data-testid="message-document-source"');
+    expect(html).toContain("paper.pdf");
+    expect(html).not.toContain("without using sources");
+  });
+  it("does not credit an attachment without evidence of use", async () => {
+    const html = await render(undefined, answer({ attachments }));
+    expect(html).not.toContain("message-document-source");
+  });
+});
+
 const answer = (overrides: Partial<MessageType> = {}) =>
   ({
     id: MESSAGE,

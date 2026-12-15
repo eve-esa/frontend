@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubRuntimeConfig } from "@/test-utils/runtimeConfigStub";
 import type { ConfigKey } from "@/utilities/runtimeConfig";
 import { StagedDocuments } from "./StagedDocuments";
+import { draftLabel, canSubmitDraft } from "@/utilities/draftStatus";
 
 /**
  * FEATURE_CONVERSATION_DOCUMENTS off keeps today's composer: the file picker
@@ -80,5 +81,66 @@ describe("StagedDocuments", () => {
     expect(button).toContain("bg-primary-600");
     expect(button).toContain("text-natural-50");
     expect(button).not.toContain("text-natural-300");
+  });
+});
+
+describe("document preparation", () => {
+  it("requires upload confirmation but accepts each active parser stage", () => {
+    expect(canSubmitDraft()).toBe(false);
+    expect(canSubmitDraft({ stage: "upload", done: 100 })).toBe(false);
+    expect(canSubmitDraft({ stage: "failed" })).toBe(false);
+    for (const stage of ["queued", "inspect", "extract", "index", "export", "layout", "ready"] as const) {
+      expect(canSubmitDraft({ stage })).toBe(true);
+    }
+  });
+
+  it("keeps the upload percentage separate from live parser steps", () => {
+    const file = new File(["file"], "survey.pdf");
+    const renderStatus = (stage: "upload" | "extract") => renderToStaticMarkup(
+      <StagedDocuments
+        files={[file]}
+        statuses={new Map([[file, { stage, done: 27, total: 48 }]])}
+        onRemove={vi.fn()}
+      />,
+    );
+    const upload = renderStatus("upload");
+    expect(upload).toContain("Uploading 27%");
+    expect(upload).not.toContain("parser-progress");
+    expect(upload).not.toContain("draft-send-hint");
+    const processing = renderStatus("extract");
+    expect(processing).toContain("Uploaded");
+    expect(processing).not.toContain("Uploading");
+    expect(processing).toContain("27 of 48 pages");
+    expect(processing.indexOf("27 of 48 pages")).toBeGreaterThan(processing.indexOf("parser-progress"));
+    expect(processing).toContain("You can send now");
+  });
+
+  it("uses measured upload progress and PDF page counts", () => {
+    expect(draftLabel({ stage: "upload", done: 37 })).toContain("37%");
+    expect(draftLabel({ stage: "extract", done: 0, total: 4 })).toContain("Inspecting PDF");
+    expect(draftLabel({ stage: "extract", done: 2, total: 4 })).toContain("2 of 4 pages");
+    expect(draftLabel({ stage: "layout", done: 3, total: 4 })).toContain("3 of 4 pages");
+    expect(draftLabel({ stage: "ready", total: 1 })).toMatch(/1 page$/);
+  });
+
+  it("keeps file errors actionable and leaves other attachments ready", () => {
+    const good = new File(["ready"], "notes.md");
+    const broken = new File(["broken"], "broken.pdf");
+    const html = renderToStaticMarkup(
+      <StagedDocuments
+        files={[good, broken]}
+        statuses={new Map([
+          [good, { stage: "ready" }],
+          [broken, { stage: "failed", message: "Unreadable PDF" }],
+        ])}
+        onRemove={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Ready");
+    expect(html).toContain("Unreadable PDF");
+    expect(html).toContain('aria-label="Retry broken.pdf"');
+    expect(html).toContain('aria-label="Remove broken.pdf"');
+    expect(html).toContain('role="status"');
   });
 });

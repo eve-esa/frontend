@@ -34,6 +34,7 @@ import { useListModels } from "@/services/useListModels";
 import { MOBILE_COMPOSER_ENABLED } from "@/utilities/features";
 import type { SentDocuments } from "@/services/useConversationDocuments";
 import { takePendingDocuments } from "@/services/pendingDocuments";
+import { type PendingTurn, useResumePendingTurn } from "@/services/pendingTurn";
 
 export const Chat = () => {
   const navigate = useNavigate();
@@ -52,7 +53,7 @@ export const Chat = () => {
   );
 
   const { mutate: sendRequest } = useSendRequest(conversationId);
-  const { data: models } = useListModels();
+  const { data: models, isLoading: isLoadingModels } = useListModels();
 
   const { isModalOpen, handleConfirm, handleCancel } =
     useNavigationBlocker(isMutating);
@@ -160,6 +161,17 @@ export const Chat = () => {
       );
     }
   }, [draftMessage, isMutating, handleSendRequest, conversationId]);
+
+  const resumeTurn = useCallback(
+    (turn: PendingTurn<ReturnType<typeof adaptSettingsForRequest>>) =>
+      sendRequest({ ...turn, conversationId, models }),
+    [sendRequest, conversationId, models],
+  );
+  useResumePendingTurn(
+    conversationId,
+    Boolean(data) && !isLoadingModels && !isMutating && !draftMessage,
+    resumeTurn,
+  );
 
   const { mutate: retryRequest } = useRetry({
     message_id: messages?.[messages.length - 1]?.id,
