@@ -53,6 +53,7 @@ import {
   closeReasoning,
 } from "@/utilities/toolActivity";
 import { DraftFailed, preparedToken, waitForDrafts } from "./documentDrafts";
+import { clearPendingTurn, savePendingTurn } from "./pendingTurn";
 import { draftLabel } from "@/utilities/draftStatus";
 import { documentCompleteStep } from "@/utilities/agentSteps";
 import { shouldToastStreamError } from "@/utilities/streamError";
@@ -60,6 +61,7 @@ import {
   documentErrorMessage,
   documentOutcomes,
   JOB_ERROR_MESSAGES,
+  type IngestJob,
   type SentDocuments,
   uploadConversationDocuments,
 } from "./useConversationDocuments";
@@ -192,6 +194,14 @@ const jobErrorMessage = (code: string) =>
 // ---------------------------------------------------------------------------
 
 const uploadStepId = (index: number) => `document-upload-${index}`;
+// The chip of a file that is not a document of the conversation yet: no link.
+const pendingChip = (file: File, index: number): ImageAttachment => ({
+  id: uploadStepId(index),
+  url: "",
+  filename: file.name,
+  content_type: file.type || "application/octet-stream",
+  size: file.size,
+});
 const readStepId = (documentId: string) => `document-read-${documentId}`;
 
 const upsertStep = (msg: MessageType, step: ToolActivityEntry): MessageType => {
@@ -302,7 +312,14 @@ export const uploadTurnDocuments = async (
                 });
               }
             }
-            return { ...next, attachments: [...(msg.attachments ?? []), ...documents] };
+            const pending = uploadStepId(files.indexOf(file));
+            const chips = msg.attachments ?? [];
+            return {
+              ...next,
+              attachments: chips.some((chip) => chip.id === pending)
+                ? chips.flatMap((chip) => (chip.id === pending ? documents : [chip]))
+                : [...chips, ...documents],
+            };
           });
         },
       });
@@ -380,17 +397,31 @@ export const waitForSentDocuments = async (
   const waited = new Set<string>();
   const ready: string[] = [];
   const failed: { id: string; code: string }[] = [];
-  for (const { jobId, documentIds } of sent.jobs) {
-    const job = await waitForIngestJob(conversationId, jobId);
+  const showPages = (job: IngestJob, documentIds: string[]) => {
+    for (const doc of job.documents ?? []) {
+      const { document_id: id, pages_done: done, pages_total: total } = doc;
+      if (!total || doc.status !== "processing" || !documentIds.includes(id)) continue;
+      const label = `${draftLabel({ stage: "extract", done, total })} \u00b7 ${names.get(id) ?? "the document"}`;
+      updateLastTempMessage(queryClient, conversationId, (msg) => ({
+        ...upsertStep(msg, readStep(id, { label })),
+        reading_documents: label,
+      }));
+    }
+  };
+  const outcomes = await Promise.all(sent.jobs.map(async ({ jobId, documentIds }) => {
+    const job = await waitForIngestJob(conversationId, jobId, (state) => showPages(state, documentIds));
     const outcome = documentOutcomes(job, documentIds);
-    ready.push(...outcome.ready);
-    failed.push(...outcome.failed);
-    documentIds.forEach((id) => waited.add(id));
     updateLastTempMessage(queryClient, conversationId, (msg) => {
       let next = msg;
       for (const id of outcome.ready) {
+        const parsed = job.documents?.find((doc) => doc.document_id === id);
         next = upsertStep(next, readStep(id, {
-          ...documentCompleteStep({ filename: names.get(id) ?? "the document", ...sent.prepared?.[id] }),
+          ...documentCompleteStep({
+            filename: names.get(id) ?? "the document",
+            pages: parsed?.pages,
+            parse_seconds: parsed?.parse_seconds,
+            ...sent.prepared?.[id],
+          }),
           endedAtMs: Date.now(),
         }));
       }
@@ -406,6 +437,12 @@ export const waitForSentDocuments = async (
       }
       return next;
     });
+    return { ...outcome, documentIds };
+  }));
+  for (const outcome of outcomes) {
+    ready.push(...outcome.ready);
+    failed.push(...outcome.failed);
+    outcome.documentIds.forEach((id) => waited.add(id));
   }
   // Parsed during their upload (no job): ready already.
   ready.push(...ids.filter((id) => !waited.has(id)));
@@ -450,11 +487,20 @@ export const useSendRequest = (conversationId?: string) => {
       documentFiles,
     }: SendRequestProps) => {
       const requireAll = documentFiles?.some(preparedToken);
-      const sent =
-        documentFiles?.length && conversationId
-          ? await uploadTurnDocuments(queryClient, conversationId, documentFiles)
-          : sentDocuments;
-      const documentIds = await waitForSentDocuments(queryClient, conversationId, sent, requireAll);
+      let documentIds: string[] | undefined;
+      if (documentFiles?.length && conversationId) {
+        savePendingTurn(conversationId, { query, settings, modelSelection, attachments, documentFiles });
+      }
+      try {
+        const sent =
+          documentFiles?.length && conversationId
+            ? await uploadTurnDocuments(queryClient, conversationId, documentFiles)
+            : sentDocuments;
+        documentIds = await waitForSentDocuments(queryClient, conversationId, sent, requireAll);
+      } finally {
+        // Sent now, or back in the composer.
+        if (conversationId) clearPendingTurn(conversationId);
+      }
       const cachedModels =
         models ??
         queryClient.getQueryData<ModelListResponse>([QUERY_KEYS.models]);
@@ -795,6 +841,7 @@ export const useSendRequest = (conversationId?: string) => {
         attachments: [
           ...(newMessage.attachments ?? []),
           ...(newMessage.sentDocuments?.documents ?? []),
+          ...(newMessage.documentFiles ?? []).map(pendingChip),
         ],
         // Only a background job is waited for: documents parsed during the
         // upload are ready already.

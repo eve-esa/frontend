@@ -2,7 +2,7 @@ import { isAxiosError } from "axios";
 import api from "./axios";
 import { draftLabel, type DraftStatus } from "@/utilities/draftStatus";
 
-export const endpoint = "/local-parser/drafts";
+export const endpoint = "/document-drafts";
 
 // pendingDocuments carries these same File instances across first-message navigation.
 // Only the authenticated upload response supplies a handle. Byte progress alone cannot.

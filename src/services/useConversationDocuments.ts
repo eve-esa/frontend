@@ -1,4 +1,4 @@
-import { forgetPrepared, preparedToken } from "./documentDrafts";
+import { endpoint, forgetPrepared, preparedToken } from "./documentDrafts";
 import { isAxiosError } from "axios";
 import type { ImageAttachment } from "@/types";
 import api from "./axios";
@@ -86,7 +86,7 @@ export const uploadConversationDocuments = async (
     const token = preparedToken(file);
     const attach = () => {
       if (token) {
-        return api.post(`/local-parser/drafts/${token}/attach/${conversationId}`, null, { signal });
+        return api.post(`${endpoint}/${token}/attach/${conversationId}`, null, { signal });
       }
       const formData = new FormData();
       formData.append("files", file);
@@ -132,6 +132,12 @@ export type IngestJobDocument = {
   document_id: string;
   status: "queued" | "processing" | "ready" | "failed";
   error_code: string | null;
+  /** Pages read so far, while the parser reads the file. */
+  pages_done?: number;
+  pages_total?: number;
+  /** Page count and parsing time, once the parser has read the file. */
+  pages?: number | null;
+  parse_seconds?: number | null;
 };
 
 export type IngestJob = {

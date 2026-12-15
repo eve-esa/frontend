@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isAxiosError } from "axios";
 import api from "./axios";
 import { canSubmitDraft, type DraftStatus } from "@/utilities/draftStatus";
+import { DOCUMENT_DRAFTS_ENABLED } from "@/utilities/features";
 import { endpoint, forgetPrepared, preparedToken, rememberDraft } from "./documentDrafts";
+import { documentErrorMessage } from "./useConversationDocuments";
 
-const enabled = import.meta.env.VITE_LOCAL_DOCUMENT_DRAFTS === "true";
+const enabled = DOCUMENT_DRAFTS_ENABLED;
 
 type Task = { controller: AbortController; token?: string; timer?: number };
 
@@ -40,8 +41,7 @@ export function useDocumentDrafts(files: File[]) {
     };
     const failed = (err: unknown) => {
       if (signal.aborted) return;
-      const detail = isAxiosError(err) ? err.response?.data?.detail : undefined;
-      update({ stage: "failed", message: typeof detail === "string" ? detail : "Could not prepare this file." });
+      update({ stage: "failed", message: documentErrorMessage(err, "Could not prepare this file.") });
     };
     const poll = async () => {
       try {
@@ -49,7 +49,7 @@ export function useDocumentDrafts(files: File[]) {
         if (signal.aborted) return;
         update(data);
         if (data.stage === "failed") return;
-        const delay = data.stage === "ready" ? 240000 : (data.total ?? 0) > 50 ? 1200 : 400;
+        const delay = data.stage === "ready" ? 240000 : 1000;
         task.timer = window.setTimeout(poll, delay);
       } catch (error) {
         failed(error);

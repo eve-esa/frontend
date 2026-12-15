@@ -58,6 +58,7 @@ export const downloadFilename = (href: string, label?: string): string => {
 };
 
 type ArtifactDownloadChipProps = {
+  /** Empty while the file is not stored yet: the chip shows its name only. */
   href: string;
   filename?: string;
 };
@@ -104,9 +105,10 @@ export const ArtifactDownloadChip = ({
       type="button"
       data-testid="artifact-download-chip"
       onClick={handleDownload}
-      disabled={isDownloading}
+      disabled={isDownloading || !href}
       className={cn(
-        "my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-primary-400 bg-primary-800/40 px-3 py-1.5 text-sm text-natural-200 hover:bg-primary-800/70 disabled:opacity-60 cursor-pointer",
+        "my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-primary-400 bg-primary-800/40 px-3 py-1.5 text-sm text-natural-200",
+        href && "hover:bg-primary-800/70 disabled:opacity-60 cursor-pointer",
         hasError && "border-danger-400 text-danger-400",
       )}
     >
@@ -114,9 +116,9 @@ export const ArtifactDownloadChip = ({
       <span className="truncate">{filename || href}</span>
       {isDownloading ? (
         <Spinner size="xs" />
-      ) : (
+      ) : href ? (
         <FontAwesomeIcon icon={faDownload} className="w-3.5 h-3.5 flex-none" />
-      )}
+      ) : null}
     </button>
   );
 };
