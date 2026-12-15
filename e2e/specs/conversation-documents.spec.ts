@@ -6,6 +6,7 @@ import { textPdf } from "../fixtures/pdf";
  * A PDF attached in chat becomes a document of the conversation, parsed in the background
  * (document-parser), and the question waits for it (frontend#231). Needs the frontend flag and,
  * on the backend, FEATURE_CONVERSATION_DOCUMENTS and FEATURE_BACKGROUND_INGEST with the parser.
+ * With FEATURE_DOCUMENT_DRAFTS on, the parse starts when the file is attached, before Send.
  */
 
 const FACT = "The Thuringian test glacier lost 4.7 metres of ice in the 2025 melt season.";
@@ -16,12 +17,16 @@ const pdf = () => textPdf("glacier-note.pdf", ["Field note", FACT]);
 type ConversationDocument = { document_id: string; name: string; status: string | null };
 
 test.describe("conversation documents @dev", () => {
+  let drafts = false;
+
   test.beforeEach(async ({ chat }) => {
     // The Vite dev server (local) serves no config: there E2E_CONVERSATION_DOCUMENTS=true decides.
     test.skip(
       !flagOrEnvOn(await chat.servedConfig(), "FEATURE_CONVERSATION_DOCUMENTS", false),
       "FEATURE_CONVERSATION_DOCUMENTS is off in the served config",
     );
+    // Local: E2E_DOCUMENT_DRAFTS=true, as above.
+    drafts = flagOrEnvOn(await chat.servedConfig(), "FEATURE_DOCUMENT_DRAFTS", false);
   });
 
   test("a staged PDF is parsed, the question waits for it and is answered from it", async ({ chat, api }) => {
@@ -29,7 +34,14 @@ test.describe("conversation documents @dev", () => {
     test.setTimeout(420_000);
     await chat.newChat();
     await chat.composer.attachInput.setInputFiles(pdf());
-    await expect(chat.page.getByTestId("staged-document")).toHaveText(["glacier-note.pdf"]);
+    const staged = chat.page.getByTestId("staged-document");
+    await expect(staged).toHaveCount(1);
+    await expect(staged).toContainText("glacier-note.pdf");
+    if (drafts) {
+      // Parsed in the composer, before anything is sent.
+      await expect(staged).toHaveAttribute("data-stage", "ready", { timeout: 180_000 });
+      await expect(staged.getByTestId("draft-status")).toHaveText("Parsing completed · 1 page");
+    }
 
     const sentTurn = chat.page.waitForRequest(
       (request) =>
@@ -59,28 +71,39 @@ test.describe("conversation documents @dev", () => {
   test("Stop while the document is read sends nothing and keeps the question", async ({ chat, api }) => {
     test.setTimeout(240_000);
     await chat.newChat();
-    await chat.composer.attachInput.setInputFiles(pdf());
+    if (drafts) {
+      // One page is parsed in about a second: keep the draft unfinished, so Stop finds it being read.
+      await chat.page.route(/\/document-drafts\/[^/]+$/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await route.fulfill({ json: { stage: "extract", done: 0, total: 1 } });
+      });
+    }
     const upload = chat.page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        /\/conversations\/[^/]+\/documents$/.test(new URL(response.url()).pathname),
+        (drafts ? /\/document-drafts$/ : /\/conversations\/[^/]+\/documents$/).test(new URL(response.url()).pathname),
       { timeout: 120_000 },
     );
+    await chat.composer.attachInput.setInputFiles(pdf());
     await chat.composer.send(QUESTION);
     const uploaded = (await (await upload).json()) as { job_id?: string };
-    test.skip(!uploaded.job_id, "the backend parsed the upload inline (FEATURE_BACKGROUND_INGEST off): nothing to wait for");
+    test.skip(!drafts && !uploaded.job_id, "the backend parsed the upload inline (FEATURE_BACKGROUND_INGEST off): nothing to wait for");
     const conversationId = await chat.waitForConversationId();
 
-    // The parse in progress: a "Reading …" step in the steps block, or the line under the
-    // message when the block is off (FEATURE_AGENT_STEPS).
+    // The parse in progress: a step in the steps block ("Reading …", or the stage of a draft), or
+    // the line under the message when the block is off (FEATURE_AGENT_STEPS).
     const reading = chat.page
-      .locator('[data-testid="agent-step"][data-kind="document"]', { hasText: "Reading glacier-note.pdf" })
+      .locator('[data-testid="agent-step"][data-kind="document"]', {
+        hasText: drafts ? "Inspecting PDF metadata and text content · glacier-note.pdf" : "Reading glacier-note.pdf",
+      })
       .or(chat.page.getByTestId("message-reading-documents"));
     await expect(reading.first()).toBeVisible({ timeout: 60_000 });
     await chat.composer.stopButton.click();
 
     await expect(reading).toHaveCount(0, { timeout: 30_000 });
     await expect(chat.composer.input).toHaveValue(new RegExp(QUESTION.slice(0, 30)), { timeout: 30_000 });
+    // The file comes back with the question.
+    await expect(chat.page.getByTestId("staged-document")).toContainText("glacier-note.pdf");
     // No message row: the question never reached the model.
     const { status, body } = await api.get<{ messages?: unknown[] }>(`/conversations/${conversationId}`);
     expect(status).toBe(200);
