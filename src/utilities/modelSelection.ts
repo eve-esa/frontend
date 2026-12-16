@@ -13,12 +13,21 @@ export const DEFAULT_MODEL_SELECTION: ModelSelection = {
   id: "eve-instruct",
 };
 
+/** Shown next to a platform model the health check finds down. */
+export const UNAVAILABLE_MODEL_HINT = "Temporarily unavailable";
+
+/** A platform model can be picked unless the backend says it is down. */
+export function isPlatformModelAvailable(model: PlatformModel): boolean {
+  return model.available !== false;
+}
+
 function resolveDefaultModelSelection(
   models?: ModelListResponse,
 ): ModelSelection {
   // The backend owns the default: /models lists platform models in order and
-  // the first one is it.
-  const first = models?.platform[0];
+  // the first one is it, skipping one that is down right now.
+  const first =
+    models?.platform.find(isPlatformModelAvailable) ?? models?.platform[0];
   if (first) {
     return { type: "platform", id: first.id };
   }
@@ -104,7 +113,9 @@ export function isModelSelectionAvailable(
 ): boolean {
   if (!models) return true;
   if (selection.type === "platform") {
-    return models.platform.some((model) => model.id === selection.id);
+    return models.platform.some(
+      (model) => model.id === selection.id && isPlatformModelAvailable(model),
+    );
   }
   return models.custom.some((model) => model.id === selection.id);
 }

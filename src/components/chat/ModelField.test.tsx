@@ -126,6 +126,22 @@ describe("ModelField", () => {
     expect(screen.getByTestId("header-model-name").textContent).toBe("My model");
   });
 
+  it("a model that is down is shown disabled with a hint and cannot be picked", async () => {
+    listed = {
+      ...models,
+      platform: models.platform.map((model) =>
+        model.id === "mistral-small" ? { ...model, available: false } : model,
+      ),
+    };
+    await renderField();
+    fireEvent.click(screen.getByTestId("header-model-field"));
+    const row = screen.getByRole("radio", { name: /Mistral Small/ });
+    expect(row.hasAttribute("disabled")).toBe(true);
+    expect(row.textContent).toContain("Temporarily unavailable");
+    fireEvent.click(row);
+    expect(stored()).toEqual({ type: "platform", id: "eve-instruct" });
+  });
+
   it("custom models are not listed where the flag is off", async () => {
     await renderField(false);
     fireEvent.click(screen.getByTestId("header-model-field"));

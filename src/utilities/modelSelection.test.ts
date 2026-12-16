@@ -32,6 +32,30 @@ const EMPTY_MODELS: ModelListResponse = {
   custom: [],
 };
 
+describe("reconcileModelSelection with a model that is down", () => {
+  const down = (id: string): ModelListResponse => ({
+    ...MODELS,
+    platform: MODELS.platform.map((model) =>
+      model.id === id ? { ...model, available: false } : model,
+    ),
+  });
+
+  it("moves a stored choice of a down model to the first available one", () => {
+    expect(
+      reconcileModelSelection({ type: "platform", id: "eve-instruct-jsc" }, down("eve-instruct-jsc")),
+    ).toEqual({ type: "platform", id: "eve-instruct" });
+  });
+
+  it("keeps a choice whose model is available, and treats a missing field as available", () => {
+    expect(
+      reconcileModelSelection({ type: "platform", id: "eve-instruct" }, down("eve-instruct-jsc")),
+    ).toEqual({ type: "platform", id: "eve-instruct" });
+    expect(
+      reconcileModelSelection({ type: "platform", id: "eve-instruct-jsc" }, MODELS),
+    ).toEqual({ type: "platform", id: "eve-instruct-jsc" });
+  });
+});
+
 describe("reconcileModelSelection", () => {
   it("falls back to the first platform model when the selection vanished", () => {
     expect(
