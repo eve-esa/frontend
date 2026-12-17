@@ -10,7 +10,7 @@ import {
   type StorageUsageResponse,
 } from "@/services/useStorageUsage";
 import { useTokenUsage, type TokenUsageResponse } from "@/services/useTokenUsage";
-import { STORAGE_QUOTA_ENABLED } from "@/utilities/features";
+import { CUSTOM_MODELS_ENABLED, STORAGE_QUOTA_ENABLED } from "@/utilities/features";
 import { formatBytes } from "@/utilities/formatBytes";
 import "@/utilities/dayjs";
 import { SettingsPanel, SettingsSection } from "./SettingsSection";
@@ -184,6 +184,8 @@ const TokenBudget = () => {
       <h2 className="text-lg font-bold text-natural-50">Token budget</h2>
       <p className="mt-1 mb-4 text-sm text-natural-200">
         Chats and API requests draw from the same budget.
+        {CUSTOM_MODELS_ENABLED &&
+          " Answers from your own models do not count."}
       </p>
       {body}
     </SettingsPanel>
