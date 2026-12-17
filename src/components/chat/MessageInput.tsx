@@ -36,11 +36,14 @@ import {
 } from "@/components/ui/Select";
 import {
   getStoredModelSelection,
+  isPlatformModelAvailable,
   modelSelectionToValue,
   parseModelSelectionValue,
+  persistableModelSelection,
   reconcileModelSelection,
   withoutCustomModels,
   setStoredModelSelection,
+  UNAVAILABLE_MODEL_HINT,
 } from "@/utilities/modelSelection";
 import { useListModels } from "@/services/useListModels";
 import { updateLastTempMessage } from "@/services/agenticMessage";
@@ -627,14 +630,15 @@ export const MessageInput = ({
   useEffect(() => {
     if (!models) return;
     const stored = getStoredModelSelection(models);
-    const reconciled = reconcileModelSelection(stored, models);
-    if (
-      reconciled.type !== stored.type ||
-      reconciled.id !== stored.id
-    ) {
-      setStoredModelSelection(reconciled);
+    // Rewrite storage only for a model gone from the list. One that is down
+    // for now keeps the user's choice, and shows again once it is back.
+    const kept = persistableModelSelection(stored, models);
+    if (kept.type !== stored.type || kept.id !== stored.id) {
+      setStoredModelSelection(kept);
     }
-    setModelSelectionValue(modelSelectionToValue(reconciled));
+    setModelSelectionValue(
+      modelSelectionToValue(reconcileModelSelection(kept, models)),
+    );
   }, [models]);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const queryClient = useQueryClient();
@@ -1003,17 +1007,24 @@ export const MessageInput = ({
                         >
                           <SelectGroup data-testid="composer-model-picker-group-eve">
                             <SelectLabel>EVE models</SelectLabel>
-                            {models?.platform.map((model) => (
-                              <SelectItem
-                                key={model.id}
-                                value={modelSelectionToValue({
-                                  type: "platform",
-                                  id: model.id,
-                                })}
-                              >
-                                {model.display_name}
-                              </SelectItem>
-                            ))}
+                            {models?.platform.map((model) => {
+                              const available = isPlatformModelAvailable(model);
+                              return (
+                                <SelectItem
+                                  key={model.id}
+                                  value={modelSelectionToValue({
+                                    type: "platform",
+                                    id: model.id,
+                                  })}
+                                  disabled={!available}
+                                  description={
+                                    available ? undefined : UNAVAILABLE_MODEL_HINT
+                                  }
+                                >
+                                  {model.display_name}
+                                </SelectItem>
+                              );
+                            })}
                           </SelectGroup>
                           {(models?.custom?.length ?? 0) > 0 ? (
                             <>

@@ -71,12 +71,17 @@ afterEach(() => {
 const mount = async (
   flags: Partial<Record<ConfigKey, string>>,
   custom: { id: string; display_name: string; model_name: string }[] = [],
+  { platform = PLATFORM, stored = null }: { platform?: unknown[]; stored?: string | null } = {},
 ) => {
   blankBuildTimeEnv();
   (window as unknown as { __EVE_CONFIG__: unknown }).__EVE_CONFIG__ = flags;
-  mocks.models = { platform: PLATFORM, custom } as unknown as ModelListResponse;
+  mocks.models = { platform, custom } as unknown as ModelListResponse;
   const setItem = vi.fn();
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem, removeItem: vi.fn() });
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => (key === "model_selection" ? stored : null),
+    setItem,
+    removeItem: vi.fn(),
+  });
   const { MessageInput } = await import("./MessageInput");
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -197,5 +202,31 @@ describe("the model picker groups", () => {
     const trigger = screen.getByTestId("composer-model-picker");
     expect(trigger.textContent).toContain("Claude Opus 4");
     expect(trigger.textContent).not.toContain("claude-opus-4-1");
+  });
+});
+
+describe("a model the health check finds down", () => {
+  const down = PLATFORM.map((model) =>
+    model.id === "mistral-small-latest" ? { ...model, available: false } : model,
+  );
+
+  it("is greyed out with a hint and cannot be chosen", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" }, [], { platform: down });
+    openPicker();
+    const item = [
+      ...screen.getByTestId("composer-model-picker-group-eve").querySelectorAll('[role="option"]'),
+    ].find((el) => el.textContent?.includes("Mistral Small")) as HTMLElement;
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.textContent).toContain("Temporarily unavailable");
+  });
+
+  it("shows the fallback while down, without overwriting the stored choice", async () => {
+    const { setItem } = await mount({ FEATURE_SETTINGS_PAGE: "true" }, [], {
+      platform: down,
+      stored: JSON.stringify({ type: "platform", id: "mistral-small-latest" }),
+    });
+    expect(screen.getByTestId("composer-model-picker").textContent).toContain("EVE-Instruct");
+    expect(setItem).not.toHaveBeenCalledWith("model_selection", expect.anything());
   });
 });

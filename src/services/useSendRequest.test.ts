@@ -188,6 +188,44 @@ describe("a send with the old FEATURE_AGENTIC_CHAT=false", () => {
   });
 });
 
+describe("a model_fallback frame", () => {
+  // The chain skipped the requested model, so the health check has it down:
+  // the picker should grey it out now, not at the next minute's poll. Agent
+  // steps are off here; the refetch does not depend on that flag.
+  const streamWith = async (frames: unknown[]) => {
+    const { useSendRequest } = await load("true");
+    mocks.postStream.mockImplementation(
+      ({ onEvent }: { onEvent: (evt: unknown) => void }) => {
+        frames.forEach(onEvent);
+        onEvent({ type: "final", answer: "done" });
+        return Promise.resolve();
+      },
+    );
+    const options = useSendRequest("conv-1") as unknown as MutationOptions;
+    const client = mocks.queryClient as QueryClient;
+    client.setQueryData([QUERY_KEYS.models], MODELS);
+    await options.mutationFn({
+      query: "hello",
+      conversationId: "conv-1",
+      settings: SETTINGS,
+      models: MODELS,
+    });
+    return client.getQueryState([QUERY_KEYS.models])?.isInvalidated;
+  };
+
+  it("invalidates the model list", async () => {
+    expect(
+      await streamWith([
+        { type: "model_fallback", from: "eve_jsc", to: "main", reason: "circuit_open" },
+      ]),
+    ).toBe(true);
+  });
+
+  it("a turn without one leaves the list alone", async () => {
+    expect(await streamWith([])).toBe(false);
+  });
+});
+
 describe("sendRequest", () => {
   it("posts to generate-agentic with the selected MCP servers and no skills", async () => {
     const { sendRequest } = await load("true");

@@ -304,6 +304,8 @@ export type PlatformModel = {
   llm_type: string;
   display_name: string;
   description?: string | null;
+  /** False while the backend's model health check finds the model down. Absent means available. */
+  available?: boolean;
 };
 
 /** What the backend knows about a model, each field absent or null when unknown. */

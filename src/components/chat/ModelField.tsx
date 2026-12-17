@@ -5,7 +5,11 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { cn } from "@/lib/utils";
 import type { ModelListResponse } from "@/types";
 import { useModelSelection } from "@/hooks/useModelSelection";
-import { modelSelectionToValue } from "@/utilities/modelSelection";
+import {
+  isPlatformModelAvailable,
+  modelSelectionToValue,
+  UNAVAILABLE_MODEL_HINT,
+} from "@/utilities/modelSelection";
 
 type ModelOptionListProps = {
   models?: ModelListResponse;
@@ -23,10 +27,12 @@ export const ModelOptionList = ({
     ...(models?.platform ?? []).map((model) => ({
       value: modelSelectionToValue({ type: "platform", id: model.id }),
       name: model.display_name,
+      disabled: !isPlatformModelAvailable(model),
     })),
     ...(models?.custom ?? []).map((model) => ({
       value: modelSelectionToValue({ type: "custom", id: model.id }),
       name: model.display_name,
+      disabled: false,
     })),
   ];
 
@@ -53,15 +59,27 @@ export const ModelOptionList = ({
             aria-checked={current}
             data-testid="model-sheet-option"
             data-current={current ? "true" : "false"}
-            onClick={() => onSelect(option.value)}
+            // aria-disabled, not disabled: the row stays in the Tab order, so a
+            // keyboard user reaches it and hears why it cannot be picked.
+            aria-disabled={option.disabled || undefined}
+            onClick={() => {
+              if (!option.disabled) onSelect(option.value);
+            }}
             className={cn(
-              "flex h-[56px] w-full flex-none cursor-pointer items-center justify-between px-4 text-start text-[16px] outline-none focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-focus",
+              "flex h-[56px] w-full flex-none cursor-pointer items-center justify-between px-4 text-start text-[16px] outline-none focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
               current
                 ? "bg-highlight/40 text-natural-50 in-data-[theme=light]:bg-highlight"
                 : "text-natural-200",
             )}
           >
-            <span className="truncate">{option.name}</span>
+            <span className="truncate">
+              {option.name}
+              {option.disabled && (
+                <span className="ms-2 text-[13px] text-natural-200">
+                  {UNAVAILABLE_MODEL_HINT}
+                </span>
+              )}
+            </span>
             {current && (
               <FontAwesomeIcon icon={faCheck} className="size-[18px]" aria-hidden="true" />
             )}

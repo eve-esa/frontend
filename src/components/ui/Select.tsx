@@ -151,6 +151,8 @@ function SelectItem({
         // loses the rule above that sets the item text size. Radix drops a
         // className on ItemText, so target its span (the one with an id) here.
         description ? "flex-col items-start gap-0 [&>span[id]]:text-md" : null,
+        // Radix skips a disabled item on hover and keyboard; make it look so.
+        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
         className
       )}
       aria-describedby={
