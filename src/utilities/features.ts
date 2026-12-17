@@ -266,6 +266,17 @@ export const MOBILE_COMPOSER_ENABLED = isEnabled("FEATURE_MOBILE_COMPOSER", fals
 export const TOOLKIT_CREDENTIALS_ENABLED = isEnabled("FEATURE_TOOLKIT_CREDENTIALS", false);
 
 /**
+ * The toolkits browser: a near full screen dialog that lists every toolkit as a card with its
+ * tools, searchable by keyword across toolkit and tool names and descriptions, with the same
+ * on/off switch as the side panel. Opened from the Toolkits menu and from the side panel header.
+ * Off, only the side panel exists. Needs FEATURE_TOOLKITS too.
+ *
+ * Default off: a new capability ships off in production and on where an environment opts in.
+ */
+export const TOOLKITS_BROWSER_ENABLED =
+  TOOLKITS_ENABLED && isEnabled("FEATURE_TOOLKITS_BROWSER", false);
+
+/**
  * Per-user storage: the Storage panel in Settings Usage (`GET /users/me/storage-usage`), the
  * banner above the composer when a turn reports `storage_quota_exceeded`, and the "Manage
  * storage" action on the upload toast. Off, none of these show and the usage endpoint is never

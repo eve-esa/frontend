@@ -1,5 +1,6 @@
 import { TOOLKITS_ENABLED } from "./features";
 import { LOCAL_STORAGE_MCP_SERVERS } from "./localStorage";
+import { setStoredStringArray } from "./storedStringArray";
 
 // The knowledge base search. On until the user switches it off: without it the
 // agent answers with no sources.
@@ -49,6 +50,8 @@ export function toggleMcpServerSelection(
     ? currentNames.filter((name) => name !== serverName)
     : [...currentNames, serverName];
 
-  localStorage.setItem(LOCAL_STORAGE_MCP_SERVERS, JSON.stringify(newNames));
+  // Through the shared store so every open view of the switches (the side
+  // panel and the toolkits browser) sees the change at once.
+  setStoredStringArray(LOCAL_STORAGE_MCP_SERVERS, newNames);
   return newNames;
 }

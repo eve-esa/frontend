@@ -66,6 +66,7 @@ export type ConfigKey =
   | "FEATURE_SETTINGS_USAGE"
   | "FEATURE_MOBILE_COMPOSER"
   | "FEATURE_TOOLKIT_CREDENTIALS"
+  | "FEATURE_TOOLKITS_BROWSER"
   | "FEATURE_STORAGE_QUOTA"
   // Not switches. They are here because they are per-environment values that a
   // promoted artifact cannot carry, which is the same problem the flags have.
@@ -144,6 +145,7 @@ const BUILD_TIME: Record<ConfigKey, string | undefined> = {
   FEATURE_SETTINGS_USAGE: import.meta.env.VITE_FEATURE_SETTINGS_USAGE,
   FEATURE_MOBILE_COMPOSER: import.meta.env.VITE_FEATURE_MOBILE_COMPOSER,
   FEATURE_TOOLKIT_CREDENTIALS: import.meta.env.VITE_FEATURE_TOOLKIT_CREDENTIALS,
+  FEATURE_TOOLKITS_BROWSER: import.meta.env.VITE_FEATURE_TOOLKITS_BROWSER,
   FEATURE_STORAGE_QUOTA: import.meta.env.VITE_FEATURE_STORAGE_QUOTA,
   CONTACT_URL: import.meta.env.VITE_CONTACT_URL,
   PRIVACY_POLICY_URL: import.meta.env.VITE_PRIVACY_POLICY_URL,

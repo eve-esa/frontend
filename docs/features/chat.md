@@ -43,6 +43,12 @@ Toolkits are the tools EVE can call while it answers.
 The EVE knowledge base search is the toolkit available today, and it is on by default. With it
 off, answers have no sources.
 
+With `FEATURE_TOOLKITS_BROWSER` on (default off), the Toolkits menu also has **Browse all
+toolkits**, and the Shared toolkits panel has a full screen button. Both open a near full screen
+dialog with every toolkit as a card and its tools listed on it. Type in the search box to filter by
+toolkit or tool name and description, filter by On or Off, and open a card to read each tool's
+description. The switch on a card is the same choice as the switch in the panel.
+
 With `FEATURE_TOOLKIT_CREDENTIALS` on (default off, and the backend flag of the same purpose on),
 a toolkit that accepts your own credentials can be given them. The backend checks them before
 saving, stores them encrypted and uses them on your tool calls only. Values are never shown again,

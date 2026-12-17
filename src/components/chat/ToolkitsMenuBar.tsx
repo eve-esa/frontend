@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { faScrewdriverWrench } from "@fortawesome/free-solid-svg-icons";
 import {
   Menubar,
@@ -16,6 +16,8 @@ import { useGetMcpServers } from "@/services/useGetMcpServers";
 import { setBlockedMcpServerNames } from "@/utilities/mcpServers";
 import { isBlockedByCredentials } from "@/utilities/toolkitCredentials";
 import { enabledToolkits, shouldShowToolkitsEntry } from "@/utilities/toolkits";
+import { TOOLKITS_BROWSER_ENABLED } from "@/utilities/features";
+import { ToolkitsBrowser } from "./ToolkitsBrowser";
 
 type ToolkitsMenuBarProps = {
   isOpen: boolean;
@@ -33,6 +35,7 @@ export const ToolkitsMenuBar = ({
   // matches :focus-visible and paints the light focus ring on the open item.
   // A keyboard close keeps the focus return, and with it the ring.
   const closedByPointer = useRef(false);
+  const [browserOpen, setBrowserOpen] = useState(false);
 
   // Feeds the send path: a toolkit that needs credentials the user has not set is
   // not sent with a turn. Runs before the early return below, this entry is always mounted.
@@ -113,6 +116,14 @@ export const ToolkitsMenuBar = ({
             closedByPointer.current = false;
           }}
         >
+          {TOOLKITS_BROWSER_ENABLED && (
+            <MenubarItem
+              data-testid="sidebar-toolkits-browse"
+              onClick={() => setBrowserOpen(true)}
+            >
+              <span>Browse all toolkits</span>
+            </MenubarItem>
+          )}
           <MenubarItem
             data-testid="sidebar-toolkits-shared"
             onClick={() => openDynamicSidebar({ type: "toolkits" })}
@@ -124,6 +135,9 @@ export const ToolkitsMenuBar = ({
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
+      {TOOLKITS_BROWSER_ENABLED && (
+        <ToolkitsBrowser open={browserOpen} onOpenChange={setBrowserOpen} />
+      )}
     </Menubar>
   );
 };

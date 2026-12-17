@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { blankBuildTimeEnv } from "@/test-utils/runtimeConfigStub";
+
+const server = (name: string, description: string) => ({
+  id: `id-${name}`,
+  name,
+  description,
+  provider: "local",
+  enabled: true,
+  attribution: null,
+});
+
+const TOOLS: Record<string, { name: string; description: string }[]> = {
+  "id-eve_retrieval": [{ name: "retrieve", description: "Search the knowledge base" }],
+  "id-effis": [{ name: "get_effis_burnt_areas", description: "Burnt area polygons" }],
+  "id-geocode": [{ name: "geocode_place", description: "Place name to bounding box" }],
+};
+
+vi.mock("@/services/useGetMcpServers", () => ({
+  useGetMcpServers: () => ({
+    data: {
+      pages: [
+        {
+          data: [
+            server("eve_retrieval", "EVE knowledge base"),
+            server("effis", "European wildfire analysis"),
+            server("geocode", "Geocoding"),
+          ],
+          meta: {},
+        },
+      ],
+    },
+    isLoading: false,
+    isError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: () => undefined,
+  }),
+}));
+
+vi.mock("@/services/axios", () => ({
+  default: {
+    get: (url: string) => {
+      const id = url.split("/").pop()!;
+      return Promise.resolve({ data: { id, tools: TOOLS[id] ?? [], tools_error: null } });
+    },
+  },
+}));
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const renderBrowser = async () => {
+  // jsdom keeps its own window (the dialog needs it), so the config goes on it
+  // rather than through stubRuntimeConfig, which swaps window for a plain object.
+  blankBuildTimeEnv();
+  (window as unknown as { __EVE_CONFIG__: object }).__EVE_CONFIG__ = {
+    FEATURE_TOOLKITS: "true",
+    FEATURE_TOOLKITS_BROWSER: "true",
+  };
+  const { ToolkitsBrowser } = await import("./ToolkitsBrowser");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ToolkitsBrowser open onOpenChange={() => undefined} />
+    </QueryClientProvider>
+  );
+  // Let the per-toolkit tool queries resolve.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+};
+
+const cardNames = () =>
+  screen
+    .queryAllByTestId("toolkits-browser-card")
+    .map((card) => card.querySelector("h3")?.textContent);
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.resetModules();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("ToolkitsBrowser", () => {
+  it("shows every toolkit as a card with its tools", async () => {
+    await renderBrowser();
+    expect(cardNames()).toEqual(["eve_retrieval", "effis", "geocode"]);
+    expect(screen.getByText("get_effis_burnt_areas")).toBeTruthy();
+  });
+
+  it("finds a toolkit by the name of one of its tools", async () => {
+    await renderBrowser();
+    fireEvent.change(screen.getByTestId("toolkits-browser-search"), {
+      target: { value: "bounding box" },
+    });
+    expect(cardNames()).toEqual(["geocode"]);
+  });
+
+  it("writes the switch to the same storage the side panel and the send path read", async () => {
+    await renderBrowser();
+    const { getSelectedMcpServerNames } = await import("@/utilities/mcpServers");
+    expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval"]);
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-switch-effis"));
+    expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval", "effis"]);
+
+    fireEvent.click(screen.getByRole("tab", { name: /On/ }));
+    expect(cardNames()).toEqual(["eve_retrieval", "effis"]);
+  });
+});
