@@ -67,6 +67,7 @@ type MessageRequestInput = GenerationInput & {
   conversationId: string | undefined;
   mode: MessageRequestMode;
   mcpServers: string[];
+  mcpAuto?: boolean;
   skills: string[];
   attachments?: ImageAttachment[];
   documentIds?: string[];
@@ -81,6 +82,7 @@ export const buildMessageRequest = ({
   conversationId,
   mode,
   mcpServers,
+  mcpAuto = false,
   skills,
   attachments,
   documentIds,
@@ -91,6 +93,7 @@ export const buildMessageRequest = ({
     mcpServers,
     skills,
     mode,
+    mcpAuto,
   );
   const generationPayload = buildGenerationPayload(generation);
   return {

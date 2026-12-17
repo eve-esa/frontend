@@ -5,6 +5,7 @@ import {
   faArrowLeft,
   faChevronRight,
   faMagnifyingGlass,
+  faWandMagicSparkles,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   Dialog,
@@ -14,9 +15,13 @@ import {
 } from "@/components/ui/Dialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { ExpandablePlainText } from "@/components/ui/ExpandablePlainText";
 import { cn } from "@/lib/utils";
-import { useMcpServerSelection } from "@/hooks/useMcpServerSelection";
+import {
+  useMcpAutoMode,
+  useMcpServerSelection,
+} from "@/hooks/useMcpServerSelection";
 import api from "@/services/axios";
 import { QUERY_KEYS } from "@/services/keys";
 import type { McpServerDetail, McpTool } from "@/services/useGetMcpServer";
@@ -87,6 +92,9 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   const { data, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useGetMcpServers();
   const { isSelected, toggle, setMany } = useMcpServerSelection();
+  // Auto: the agent gets every usable toolkit, so the switches, filters and bulk
+  // buttons are greyed out. The user's own choice is kept for when auto goes off.
+  const { auto, setAuto } = useMcpAutoMode();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [detailName, setDetailName] = useState<string | null>(null);
@@ -126,9 +134,10 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   const isOn = (server: McpServerPublic) =>
     !isBlockedByCredentials(server) && isSelected(server.name);
 
+  const shownStatus: StatusFilter = auto ? "all" : status;
   const filtered = servers.filter((server) => {
-    if (status === "on" && !isOn(server)) return false;
-    if (status === "off" && isOn(server)) return false;
+    if (shownStatus === "on" && !isOn(server)) return false;
+    if (shownStatus === "off" && isOn(server)) return false;
     if (!q) return true;
     return (
       matches(server.name, q) ||
@@ -143,11 +152,12 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
     0
   );
   const onCount = servers.filter(isOn).length;
+  const usableCount = servers.filter((s) => !isBlockedByCredentials(s)).length;
   // Enable all / Disable all act on the toolkits shown, so a search narrows them. A toolkit
   // blocked by missing credentials cannot be switched on from here, as with its own switch.
   const switchable = filtered.filter((s) => !isBlockedByCredentials(s));
-  const canEnable = switchable.some((s) => !isOn(s));
-  const canDisable = filtered.some(isOn);
+  const canEnable = !auto && switchable.some((s) => !isOn(s));
+  const canDisable = !auto && filtered.some(isOn);
   const narrowed = filtered.length !== servers.length;
   const bulkLabel = (verb: string) =>
     narrowed ? `${verb} ${filtered.length} shown` : `${verb} all`;
@@ -182,7 +192,10 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
           <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-lg border border-primary-400/60 md:max-w-xl">
             <Stat value={servers.length} label="Toolkits" />
             <Stat value={totalTools} label="Tools" />
-            <Stat value={onCount} label="Switched on" />
+            <Stat
+              value={auto ? usableCount : onCount}
+              label={auto ? "Agent picks from" : "Switched on"}
+            />
           </div>
 
           <div className="mt-5 flex flex-col gap-3 md:flex-row md:items-center">
@@ -206,7 +219,8 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
               {(["all", "on", "off"] as const).map((s) => (
                 <Chip
                   key={s}
-                  active={status === s}
+                  disabled={auto}
+                  active={shownStatus === s}
                   onClick={() => setStatus(s)}
                   count={
                     s === "all"
@@ -220,6 +234,27 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
                 </Chip>
               ))}
             </div>
+            <Tooltip
+              content="EVE picks the toolkits for each message."
+              side="bottom"
+              disableClick
+            >
+              <button
+                type="button"
+                data-testid="toolkits-browser-auto"
+                aria-pressed={auto}
+                onClick={() => setAuto(!auto)}
+                className={cn(
+                  "flex h-12 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors",
+                  auto
+                    ? "border-success-200 bg-success-200 text-primary-900"
+                    : "border-primary-400 text-natural-100 hover:bg-primary-700"
+                )}
+              >
+                <FontAwesomeIcon icon={faWandMagicSparkles} className="h-3.5 w-3.5" />
+                Auto
+              </button>
+            </Tooltip>
           </div>
         </header>
 
@@ -230,6 +265,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
               tools={toolsByName.get(detail.name)!}
               query={q}
               on={isOn(detail)}
+              auto={auto}
               onToggle={() => toggle(detail.name)}
               onBack={() => setDetailName(null)}
             />
@@ -243,6 +279,16 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
             <p className="text-sm text-natural-200">Could not load the toolkits</p>
           ) : (
             <>
+              {auto && (
+                <p
+                  data-testid="toolkits-browser-auto-note"
+                  className="mb-4 rounded-lg border border-success-200/50 bg-success-200/10 px-4 py-3 text-sm text-natural-100"
+                >
+                  <strong className="font-semibold">Auto is on.</strong> The assistant can use
+                  every toolkit below and picks the tools it needs for each message. Turn Auto off
+                  to choose toolkits yourself; your choice is kept.
+                </p>
+              )}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-natural-200">
                   Showing {filtered.length} of {servers.length} toolkits
@@ -278,6 +324,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
                       tools={toolsByName.get(server.name)!}
                       query={q}
                       on={isOn(server)}
+                      auto={auto}
                       onToggle={() => toggle(server.name)}
                       onOpen={() => setDetailName(server.name)}
                     />
@@ -301,11 +348,13 @@ const Stat = ({ value, label }: { value: number; label: string }) => (
 
 const Chip = ({
   active,
+  disabled = false,
   count,
   onClick,
   children,
 }: {
   active: boolean;
+  disabled?: boolean;
   count: number;
   onClick: () => void;
   children: ReactNode;
@@ -314,9 +363,10 @@ const Chip = ({
     type="button"
     role="tab"
     aria-selected={active}
+    disabled={disabled}
     onClick={onClick}
     className={cn(
-      "flex h-12 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors",
+      "flex h-12 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40",
       active
         ? "border-success-200 bg-success-200/10 text-success-200"
         : "border-primary-400 text-natural-100 hover:bg-primary-700"
@@ -360,20 +410,27 @@ type ToolkitViewProps = {
   tools: ToolsState;
   query: string;
   on: boolean;
+  auto: boolean;
   onToggle: () => void;
 };
 
-const ToolkitSwitch = ({ server, on, onToggle }: Omit<ToolkitViewProps, "tools" | "query">) => {
+const ToolkitSwitch = ({
+  server,
+  on,
+  auto,
+  onToggle,
+}: Omit<ToolkitViewProps, "tools" | "query">) => {
   const blocked = isBlockedByCredentials(server);
+  const disabled = blocked || auto;
   return (
     <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-      <span className="text-xs text-natural-200">{on ? "On" : "Off"}</span>
+      <span className="text-xs text-natural-200">{auto ? "Auto" : on ? "On" : "Off"}</span>
       <Switch
         data-testid={`toolkits-browser-switch-${server.name}`}
         aria-label={`Use ${server.name}`}
-        checked={on}
-        disabled={blocked}
-        aria-disabled={blocked}
+        checked={auto ? !blocked : on}
+        disabled={disabled}
+        aria-disabled={disabled}
         onCheckedChange={onToggle}
       />
     </span>
@@ -385,6 +442,7 @@ const ToolkitCard = ({
   tools,
   query,
   on,
+  auto,
   onToggle,
   onOpen,
 }: ToolkitViewProps & { onOpen: () => void }) => {
@@ -412,14 +470,18 @@ const ToolkitCard = ({
       }}
       className={cn(
         "group flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg border bg-primary-700/40 p-5 text-left transition-colors outline-none hover:border-natural-200 focus-visible:ring-2 focus-visible:ring-focus",
-        on ? "border-success-200/60" : "border-primary-400/60"
+        auto
+          ? "border-primary-400/60 opacity-50 grayscale hover:opacity-80"
+          : on
+            ? "border-success-200/60"
+            : "border-primary-400/60"
       )}
     >
       <div className="flex min-w-0 items-start justify-between gap-3">
         <h3 className="min-w-0 break-words text-lg font-semibold leading-tight text-natural-50">
           <Highlight text={server.name} query={query} />
         </h3>
-        <ToolkitSwitch server={server} on={on} onToggle={onToggle} />
+        <ToolkitSwitch server={server} on={on} auto={auto} onToggle={onToggle} />
       </div>
       {server.provider && (
         <span className="w-fit rounded-full border border-primary-400 px-2.5 py-0.5 text-[11px] uppercase tracking-wider text-natural-200">
@@ -481,6 +543,7 @@ const ToolkitDetail = ({
   tools,
   query,
   on,
+  auto,
   onToggle,
   onBack,
 }: ToolkitViewProps & { onBack: () => void }) => {
@@ -508,7 +571,7 @@ const ToolkitDetail = ({
         </div>
         <div className="flex items-center gap-3">
           <McpAttributionButton attribution={server.attribution} serverName={server.name} />
-          <ToolkitSwitch server={server} on={on} onToggle={onToggle} />
+          <ToolkitSwitch server={server} on={on} auto={auto} onToggle={onToggle} />
         </div>
       </div>
       {server.description && (

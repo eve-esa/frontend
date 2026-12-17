@@ -42,7 +42,11 @@ import {
   updateLastTempMessage,
   type CreateMessageResponse,
 } from "./agenticMessage";
-import { getSelectedMcpServerNames } from "@/utilities/mcpServers";
+import {
+  getActiveMcpServerNames,
+  getSelectedMcpServerNames,
+  isMcpAutoMode,
+} from "@/utilities/mcpServers";
 import { getSelectedSkillNames } from "@/utilities/skills";
 import { swapTempForSaved } from "@/utilities/savedTurn";
 import {
@@ -156,6 +160,7 @@ export const sendRequest = async ({
     conversationId,
     mode: "sync",
     mcpServers: selectedMcpServers(),
+    mcpAuto: isMcpAutoMode(),
     skills: selectedSkills(),
     query,
     settings,
@@ -512,6 +517,7 @@ export const useSendRequest = (conversationId?: string) => {
         conversationId,
         mode: "stream",
         mcpServers: selectedMcpServers(),
+        mcpAuto: isMcpAutoMode(),
         skills: selectedSkills(),
         query,
         settings,
@@ -708,7 +714,7 @@ export const useSendRequest = (conversationId?: string) => {
                 tool_activity: applyToolCall(
                   msg.tool_activity,
                   evt as Record<string, unknown>,
-                  selectedMcpServers(),
+                  getActiveMcpServerNames(),
                   Date.now(),
                   AGENT_STEPS_ENABLED
                     ? {

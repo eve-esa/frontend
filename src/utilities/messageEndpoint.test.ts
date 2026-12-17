@@ -95,4 +95,11 @@ describe("the classic routes are gone", () => {
       expect(url).not.toMatch(/\/(stream_messages|messages)$/);
     }
   });
+
+  it("adds auto_select in auto mode and keeps the list for older backends", () => {
+    expect(
+      resolveMessageEndpoint("conv-1", ["weather"], [], "stream", true)
+        .extraPayload,
+    ).toEqual({ public_mcp_servers: ["weather"], auto_select: true });
+  });
 });

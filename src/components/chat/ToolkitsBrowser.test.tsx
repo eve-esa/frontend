@@ -133,4 +133,44 @@ describe("ToolkitsBrowser", () => {
     fireEvent.click(screen.getByTestId("toolkits-browser-disable-all"));
     expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval", "effis"]);
   });
+
+  it("greys out the switches in auto mode and keeps the user's choice", async () => {
+    await renderBrowser();
+    const { getSelectedMcpServerNames, isMcpAutoMode } = await import(
+      "@/utilities/mcpServers"
+    );
+    const before = getSelectedMcpServerNames();
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-auto"));
+    expect(isMcpAutoMode()).toBe(true);
+    expect(screen.getByTestId("toolkits-browser-auto-note")).toBeTruthy();
+    expect(
+      (screen.getByTestId("toolkits-browser-switch-geocode") as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(
+      (screen.getByTestId("toolkits-browser-enable-all") as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(getSelectedMcpServerNames()).toEqual(before);
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-auto"));
+    expect(isMcpAutoMode()).toBe(false);
+    expect(
+      (screen.getByTestId("toolkits-browser-switch-geocode") as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
+  it("explains Auto in a tooltip", async () => {
+    // jsdom has no ResizeObserver, which the tooltip uses to place itself.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+    );
+    await renderBrowser();
+    fireEvent.focus(screen.getByTestId("toolkits-browser-auto"));
+    expect((await screen.findByRole("tooltip")).textContent).toContain("EVE picks the toolkits");
+  });
 });

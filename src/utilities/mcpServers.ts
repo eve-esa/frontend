@@ -1,6 +1,9 @@
-import { TOOLKITS_ENABLED } from "./features";
-import { LOCAL_STORAGE_MCP_SERVERS } from "./localStorage";
-import { setStoredStringArray } from "./storedStringArray";
+import { TOOLKITS_BROWSER_ENABLED, TOOLKITS_ENABLED } from "./features";
+import {
+  LOCAL_STORAGE_MCP_SERVERS,
+  LOCAL_STORAGE_MCP_SERVERS_AUTO,
+} from "./localStorage";
+import { setStoredRaw, setStoredStringArray } from "./storedStringArray";
 
 // The knowledge base search. On until the user switches it off: without it the
 // agent answers with no sources.
@@ -14,6 +17,33 @@ let blockedNames = new Set<string>();
 
 export function setBlockedMcpServerNames(names: string[]): void {
   blockedNames = new Set(names);
+}
+
+// Every enabled toolkit the server lists, fed with the blocked names. Auto mode
+// uses it to tell which toolkit a tool call came from.
+let knownNames: string[] = [];
+
+export function setKnownMcpServerNames(names: string[]): void {
+  knownNames = [...names];
+}
+
+/**
+ * Auto mode: the agent gets every toolkit the user can use and picks what it
+ * needs, so the per-toolkit switches do not apply. Only with the toolkits
+ * browser, where it is switched. The stored choice is kept, and returns when
+ * auto is switched off.
+ */
+export function isMcpAutoMode(): boolean {
+  if (!TOOLKITS_BROWSER_ENABLED) return false;
+  try {
+    return localStorage.getItem(LOCAL_STORAGE_MCP_SERVERS_AUTO) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function setMcpAutoMode(on: boolean): void {
+  setStoredRaw(LOCAL_STORAGE_MCP_SERVERS_AUTO, on ? "true" : null);
 }
 
 /** The user's stored choice, blocked toolkits included. What the switches edit. */
@@ -40,6 +70,12 @@ export function getStoredMcpServerNames(): string[] {
 /** What a turn sends as `public_mcp_servers`: the stored choice without blocked toolkits. */
 export function getSelectedMcpServerNames(): string[] {
   return getStoredMcpServerNames().filter((name) => !blockedNames.has(name));
+}
+
+/** The toolkits a turn's tool calls can come from: all usable ones in auto mode. */
+export function getActiveMcpServerNames(): string[] {
+  if (!isMcpAutoMode()) return getSelectedMcpServerNames();
+  return knownNames.filter((name) => !blockedNames.has(name));
 }
 
 /**

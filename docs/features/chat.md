@@ -51,6 +51,13 @@ description. The switch on a card is the same choice as the switch in the panel.
 **Enable all** and **Disable all** switch every toolkit shown at once, so after a search they act
 on the matching toolkits only. A toolkit that still needs credentials is left off.
 
+**Auto** (in the same dialog) hands the choice to the agent: each message is sent with
+`auto_select: true`, and the backend attaches every enabled toolkit the user can use (not
+those still waiting for required credentials). The switches, the On and Off filters and the bulk
+buttons are greyed out, here and in the side panel. The user's own choice stays stored and comes
+back when Auto is switched off. The list is still sent, so a backend without auto mode falls back
+to it.
+
 With `FEATURE_TOOLKIT_CREDENTIALS` on (default off, and the backend flag of the same purpose on),
 a toolkit that accepts your own credentials can be given them. The backend checks them before
 saving, stores them encrypted and uses them on your tool calls only. Values are never shown again,
