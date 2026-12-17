@@ -26,6 +26,7 @@ import { handleApiError } from "@/utilities/helpers";
 import { isCancellation, logError } from "./errorLogging";
 import { invalidateTokenUsage } from "./useTokenUsage";
 import { invalidateStorageUsage } from "./useStorageUsage";
+import { invalidateModels } from "./useListModels";
 import { setStorageNotice, storageNoticeFromFrame } from "./storageNotice";
 import {
   STORAGE_QUOTA_CODE,
@@ -597,6 +598,13 @@ export const useSendRequest = (conversationId?: string) => {
             // not clear the banner; the next full turn sends the notice again.
             if (type === "notice" || type === "final") {
               rememberStorageQuota(conversationId, evt as Record<string, unknown>);
+            }
+
+            // The chain skipped the requested model (down or circuit open):
+            // refetch the list so the picker greys it out now, not at the
+            // next poll. Whatever the agent-steps flag, which only gates the row.
+            if (type === "model_fallback") {
+              void invalidateModels(queryClient);
             }
 
             if (type === "error") {

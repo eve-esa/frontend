@@ -81,7 +81,9 @@ export function getStoredModelSelection(
   );
 
   if (models?.platform?.length) {
-    const migrated = reconcileModelSelection(selection, models);
+    // Store what the user had, even a model that is down for now; a send
+    // reconciles it to an available one.
+    const migrated = persistableModelSelection(selection, models);
     setStoredModelSelection(migrated);
     localStorage.removeItem(LOCAL_STORAGE_LLM_TYPE);
     return migrated;
@@ -107,6 +109,20 @@ export function parseModelSelectionValue(value: string): ModelSelection {
   return DEFAULT_MODEL_SELECTION;
 }
 
+/**
+ * Whether the list still offers the model at all, down or not. A model that is
+ * only down right now is listed; a deleted custom model is not.
+ */
+export function isModelSelectionListed(
+  selection: ModelSelection,
+  models?: ModelListResponse,
+): boolean {
+  if (!models) return true;
+  const list = selection.type === "platform" ? models.platform : models.custom;
+  return list.some((model) => model.id === selection.id);
+}
+
+/** Whether a message can go to the model now: listed, and not down. */
 export function isModelSelectionAvailable(
   selection: ModelSelection,
   models?: ModelListResponse,
@@ -159,6 +175,24 @@ export function withoutCustomModels(
   return models && { ...models, custom: [] };
 }
 
+/**
+ * The choice to keep in local storage. A model that is only down for now stays,
+ * so the user's pick comes back with it; reconcileModelSelection picks the
+ * model a message goes to meanwhile. A model gone from the list moves to the
+ * backend's default, the first platform model, down or not.
+ */
+export function persistableModelSelection(
+  selection: ModelSelection,
+  models?: ModelListResponse,
+): ModelSelection {
+  if (!models || isModelSelectionListed(selection, models)) {
+    return selection;
+  }
+  const first = models.platform[0];
+  return first ? { type: "platform", id: first.id } : DEFAULT_MODEL_SELECTION;
+}
+
+/** The model a message goes to now: the choice, or the first available model when it is gone or down. */
 export function reconcileModelSelection(
   selection: ModelSelection,
   models?: ModelListResponse,

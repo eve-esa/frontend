@@ -59,11 +59,14 @@ export const ModelOptionList = ({
             aria-checked={current}
             data-testid="model-sheet-option"
             data-current={current ? "true" : "false"}
-            disabled={option.disabled}
-            aria-disabled={option.disabled}
-            onClick={() => onSelect(option.value)}
+            // aria-disabled, not disabled: the row stays in the Tab order, so a
+            // keyboard user reaches it and hears why it cannot be picked.
+            aria-disabled={option.disabled || undefined}
+            onClick={() => {
+              if (!option.disabled) onSelect(option.value);
+            }}
             className={cn(
-              "flex h-[56px] w-full flex-none cursor-pointer items-center justify-between px-4 text-start text-[16px] outline-none focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50",
+              "flex h-[56px] w-full flex-none cursor-pointer items-center justify-between px-4 text-start text-[16px] outline-none focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
               current
                 ? "bg-highlight/40 text-natural-50 in-data-[theme=light]:bg-highlight"
                 : "text-natural-200",

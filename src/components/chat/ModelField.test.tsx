@@ -136,10 +136,32 @@ describe("ModelField", () => {
     await renderField();
     fireEvent.click(screen.getByTestId("header-model-field"));
     const row = screen.getByRole("radio", { name: /Mistral Small/ });
-    expect(row.hasAttribute("disabled")).toBe(true);
+    expect(row.getAttribute("aria-disabled")).toBe("true");
     expect(row.textContent).toContain("Temporarily unavailable");
     fireEvent.click(row);
     expect(stored()).toEqual({ type: "platform", id: "eve-instruct" });
+  });
+
+  it("a model that is down stays reachable by keyboard", async () => {
+    listed = {
+      ...models,
+      platform: models.platform.map((model) =>
+        model.id === "mistral-small" ? { ...model, available: false } : model,
+      ),
+    };
+    await renderField();
+    fireEvent.click(screen.getByTestId("header-model-field"));
+    const row = screen.getByRole("radio", { name: /Mistral Small/ });
+    // Not natively disabled, so it stays in the Tab order and can take focus.
+    expect(row.hasAttribute("disabled")).toBe(false);
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    fireEvent.keyDown(row, { key: "Enter" });
+    fireEvent.click(row);
+    expect(stored()).toEqual({ type: "platform", id: "eve-instruct" });
+    const others = screen.getAllByRole("radio").filter((radio) => radio !== row);
+    expect(others.length).toBeGreaterThan(0);
+    for (const radio of others) expect(radio.hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("custom models are not listed where the flag is off", async () => {

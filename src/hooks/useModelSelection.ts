@@ -4,6 +4,7 @@ import {
   getStoredModelSelection,
   modelSelectionToValue,
   parseModelSelectionValue,
+  persistableModelSelection,
   reconcileModelSelection,
   setStoredModelSelection,
   withoutCustomModels,
@@ -41,11 +42,13 @@ export const useModelSelection = () => {
   useEffect(() => {
     if (!models) return;
     const stored = getStoredModelSelection(models);
-    const reconciled = reconcileModelSelection(stored, models);
-    if (reconciled.type !== stored.type || reconciled.id !== stored.id) {
-      setStoredModelSelection(reconciled);
+    // Rewrite storage only for a model gone from the list. One that is down
+    // for now keeps the user's choice, and shows again once it is back.
+    const kept = persistableModelSelection(stored, models);
+    if (kept.type !== stored.type || kept.id !== stored.id) {
+      setStoredModelSelection(kept);
     }
-    setValue(modelSelectionToValue(reconciled));
+    setValue(modelSelectionToValue(reconcileModelSelection(kept, models)));
   }, [models]);
 
   useEffect(() => {
