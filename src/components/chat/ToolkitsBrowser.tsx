@@ -86,7 +86,7 @@ const Highlight = ({ text, query }: { text: string; query: string }) => {
 export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) => {
   const { data, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useGetMcpServers();
-  const { isSelected, toggle } = useMcpServerSelection();
+  const { isSelected, toggle, setMany } = useMcpServerSelection();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [detailName, setDetailName] = useState<string | null>(null);
@@ -143,6 +143,14 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
     0
   );
   const onCount = servers.filter(isOn).length;
+  // Enable all / Disable all act on the toolkits shown, so a search narrows them. A toolkit
+  // blocked by missing credentials cannot be switched on from here, as with its own switch.
+  const switchable = filtered.filter((s) => !isBlockedByCredentials(s));
+  const canEnable = switchable.some((s) => !isOn(s));
+  const canDisable = filtered.some(isOn);
+  const narrowed = filtered.length !== servers.length;
+  const bulkLabel = (verb: string) =>
+    narrowed ? `${verb} ${filtered.length} shown` : `${verb} all`;
   const detail = servers.find((s) => s.name === detailName) ?? null;
 
   const handleOpenChange = (next: boolean) => {
@@ -235,10 +243,28 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
             <p className="text-sm text-natural-200">Could not load the toolkits</p>
           ) : (
             <>
-              <p className="mb-4 text-sm text-natural-200">
-                Showing {filtered.length} of {servers.length} toolkits
-                {q ? ` matching “${query.trim()}”` : ""}
-              </p>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-natural-200">
+                  Showing {filtered.length} of {servers.length} toolkits
+                  {q ? ` matching “${query.trim()}”` : ""}
+                </p>
+                <div className="flex gap-2">
+                  <BulkButton
+                    testId="toolkits-browser-enable-all"
+                    disabled={!canEnable}
+                    onClick={() => setMany(switchable.map((s) => s.name), true)}
+                  >
+                    {bulkLabel("Enable")}
+                  </BulkButton>
+                  <BulkButton
+                    testId="toolkits-browser-disable-all"
+                    disabled={!canDisable}
+                    onClick={() => setMany(filtered.map((s) => s.name), false)}
+                  >
+                    {bulkLabel("Disable")}
+                  </BulkButton>
+                </div>
+              </div>
               {filtered.length === 0 ? (
                 <p className="py-16 text-center text-natural-200">
                   No toolkits match your search.
@@ -298,6 +324,28 @@ const Chip = ({
   >
     {children}
     <span className="rounded-full bg-primary-400/50 px-2 py-0.5 text-xs">{count}</span>
+  </button>
+);
+
+const BulkButton = ({
+  testId,
+  disabled,
+  onClick,
+  children,
+}: {
+  testId: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) => (
+  <button
+    type="button"
+    data-testid={testId}
+    disabled={disabled}
+    onClick={onClick}
+    className="h-9 cursor-pointer rounded-lg border border-primary-400 px-3 text-sm text-natural-100 transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+  >
+    {children}
   </button>
 );
 

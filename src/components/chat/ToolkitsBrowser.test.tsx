@@ -115,4 +115,22 @@ describe("ToolkitsBrowser", () => {
     fireEvent.click(screen.getByRole("tab", { name: /On/ }));
     expect(cardNames()).toEqual(["eve_retrieval", "effis"]);
   });
+
+  it("enables and disables every toolkit shown at once", async () => {
+    await renderBrowser();
+    const { getSelectedMcpServerNames } = await import("@/utilities/mcpServers");
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-enable-all"));
+    expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval", "effis", "geocode"]);
+
+    // With a search, the buttons act on the matching toolkits only.
+    fireEvent.change(screen.getByTestId("toolkits-browser-search"), {
+      target: { value: "bounding box" },
+    });
+    expect(screen.getByTestId("toolkits-browser-disable-all").textContent).toBe(
+      "Disable 1 shown"
+    );
+    fireEvent.click(screen.getByTestId("toolkits-browser-disable-all"));
+    expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval", "effis"]);
+  });
 });

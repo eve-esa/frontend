@@ -48,6 +48,8 @@ toolkits**, and the Shared toolkits panel has a full screen button. Both open a 
 dialog with every toolkit as a card and its tools listed on it. Type in the search box to filter by
 toolkit or tool name and description, filter by On or Off, and open a card to read each tool's
 description. The switch on a card is the same choice as the switch in the panel.
+**Enable all** and **Disable all** switch every toolkit shown at once, so after a search they act
+on the matching toolkits only. A toolkit that still needs credentials is left off.
 
 With `FEATURE_TOOLKIT_CREDENTIALS` on (default off, and the backend flag of the same purpose on),
 a toolkit that accepts your own credentials can be given them. The backend checks them before

@@ -42,6 +42,23 @@ export function getSelectedMcpServerNames(): string[] {
   return getStoredMcpServerNames().filter((name) => !blockedNames.has(name));
 }
 
+/**
+ * Switches several toolkits on or off at once (the browser's Enable all / Disable all). Keeps the
+ * order of names already chosen and leaves every name not in `names` as it was.
+ */
+export function setMcpServersSelected(
+  currentNames: string[],
+  names: string[],
+  selected: boolean,
+): string[] {
+  const newNames = selected
+    ? [...currentNames, ...names.filter((name) => !currentNames.includes(name))]
+    : currentNames.filter((name) => !names.includes(name));
+
+  setStoredStringArray(LOCAL_STORAGE_MCP_SERVERS, newNames);
+  return newNames;
+}
+
 export function toggleMcpServerSelection(
   currentNames: string[],
   serverName: string,

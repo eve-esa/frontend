@@ -2,6 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { LOCAL_STORAGE_MCP_SERVERS } from "@/utilities/localStorage";
 import {
   getStoredMcpServerNames,
+  setMcpServersSelected,
   toggleMcpServerSelection,
 } from "@/utilities/mcpServers";
 import {
@@ -34,5 +35,11 @@ export const useMcpServerSelection = () => {
     [],
   );
 
-  return { selected, isSelected, toggle };
+  const setMany = useCallback(
+    (names: string[], on: boolean) =>
+      setMcpServersSelected(getStoredMcpServerNames(), names, on),
+    [],
+  );
+
+  return { selected, isSelected, toggle, setMany };
 };
