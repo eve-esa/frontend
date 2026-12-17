@@ -1,13 +1,10 @@
-import { useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import useInfinityLoading from "@/hooks/useInfinityLoading";
 import { cn } from "@/lib/utils";
 import { useGetSkills, type SkillPublic } from "@/services/useGetSkills";
-import {
-  getSelectedSkillNames,
-  toggleSkillSelection,
-} from "@/utilities/skills";
+import { useSkillSelection } from "@/hooks/useSkillSelection";
+import { useMcpAutoMode } from "@/hooks/useMcpServerSelection";
 
 // GET /skills, the body of the Skills accordion. The switch writes the
 // `skills` key (utilities/skills.ts). useSendRequest reads that key for the
@@ -28,13 +25,11 @@ export const SkillsList = () => {
     fetchFunction: fetchNextPage,
     dependencies: [hasNextPage],
   });
-  const [selectedSkills, setSelectedSkills] = useState<string[]>(() =>
-    getSelectedSkillNames(),
-  );
+  // Shared with the toolkits browser, so a switch flipped there shows here.
+  const { isSelected, toggle: toggleSkill } = useSkillSelection();
+  // Auto (toolkits browser): the agent gets every skill, the switches are greyed out.
+  const { auto } = useMcpAutoMode();
   const skills = data?.pages.flatMap((page) => page.data) ?? [];
-  const isSelected = (name: string) => selectedSkills.includes(name);
-  const toggleSkill = (name: string) =>
-    setSelectedSkills((prev) => toggleSkillSelection(prev, name));
 
   return (
     <section
@@ -57,7 +52,8 @@ export const SkillsList = () => {
             <SkillRow
               key={skill.id ?? skill.name}
               skill={skill}
-              selected={isSelected(skill.name)}
+              selected={auto ? skill.enabled : isSelected(skill.name)}
+              auto={auto}
               onToggle={() => toggleSkill(skill.name)}
             />
           ))}
@@ -72,11 +68,12 @@ export const SkillsList = () => {
 type SkillRowProps = {
   skill: SkillPublic;
   selected: boolean;
+  auto: boolean;
   onToggle: () => void;
 };
 
-const SkillRow = ({ skill, selected, onToggle }: SkillRowProps) => {
-  const selectable = skill.enabled;
+const SkillRow = ({ skill, selected, auto, onToggle }: SkillRowProps) => {
+  const selectable = skill.enabled && !auto;
 
   return (
     <div

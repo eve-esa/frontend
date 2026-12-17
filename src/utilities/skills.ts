@@ -1,4 +1,5 @@
 import { LOCAL_STORAGE_SKILLS } from "./localStorage";
+import { setStoredStringArray } from "./storedStringArray";
 
 // Names the user switched on in the Skills section. A missing key stays
 // empty. A stored [] stays empty. Unlike MCP servers, there is no default
@@ -25,6 +26,20 @@ export function toggleSkillSelection(
     ? currentNames.filter((name) => name !== skillName)
     : [...currentNames, skillName];
 
-  localStorage.setItem(LOCAL_STORAGE_SKILLS, JSON.stringify(newNames));
+  // Through the shared store so the Skills panel and the toolkits browser stay in step.
+  setStoredStringArray(LOCAL_STORAGE_SKILLS, newNames);
+  return newNames;
+}
+
+/** Switches several skills on or off at once (the browser's Enable all / Disable all). */
+export function setSkillsSelected(
+  currentNames: string[],
+  names: string[],
+  selected: boolean,
+): string[] {
+  const newNames = selected
+    ? [...currentNames, ...names.filter((name) => !currentNames.includes(name))]
+    : currentNames.filter((name) => !names.includes(name));
+  setStoredStringArray(LOCAL_STORAGE_SKILLS, newNames);
   return newNames;
 }

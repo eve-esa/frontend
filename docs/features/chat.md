@@ -58,6 +58,13 @@ buttons are greyed out, here and in the side panel. The user's own choice stays 
 back when Auto is switched off. The list is still sent, so a backend without auto mode falls back
 to it.
 
+The same dialog also lists **skills** (GET `/skills`, enabled ones only) and **subagents** (GET
+`/subagents`; a backend without the route reads as none), with a type filter (Everything, Toolkits,
+Skills, Subagents). The search covers skill names, descriptions, the toolkits a skill uses and its
+file paths. A skill switch edits the same `skills` choice as the Skills panel, and applies from the
+next message. Subagents have no switch: they belong to the agent graph and the agent
+decides when to delegate. Auto also hands the skills to the agent.
+
 With `FEATURE_TOOLKIT_CREDENTIALS` on (default off, and the backend flag of the same purpose on),
 a toolkit that accepts your own credentials can be given them. The backend checks them before
 saving, stores them encrypted and uses them on your tool calls only. Values are never shown again,
