@@ -52,9 +52,14 @@ test("the token wheel names an external provider for the user's own model @dev",
   try {
     await page.reload();
     await chat.composer.waitReady();
-    const menu = page.getByTestId("composer-model-picker-menu");
     await chat.composer.modelPicker.click();
-    const eveModel = (await menu.getByRole("option").first().innerText()).trim();
+    // Wait for the list: before it loads the menu holds only "Add your own model".
+    // Skip a model the health check greys out.
+    const eveOption = page
+      .getByTestId("composer-model-picker-group-eve")
+      .locator('[role="option"]:not([data-disabled])')
+      .first();
+    const eveModel = (await eveOption.innerText({ timeout: 20_000 })).trim();
     await page.keyboard.press("Escape");
 
     await pick(created.body.display_name);
