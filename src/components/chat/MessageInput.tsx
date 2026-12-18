@@ -648,7 +648,13 @@ export const MessageInput = ({
     isError: tokenUsageError,
   } = useTokenUsage();
 
-  const tokenUsageTooltip = tokenUsagePending ? (
+  // The user's own model is paid with their key, so the EVE budget does not apply.
+  const usesExternalProvider =
+    parseModelSelectionValue(modelSelectionValue).type === "custom";
+
+  const tokenUsageTooltip = usesExternalProvider ? (
+    <>Using external LLM provider</>
+  ) : tokenUsagePending ? (
     <>Loading token usage…</>
   ) : tokenUsageError ? (
     <>Could not load token usage.</>
@@ -675,11 +681,16 @@ export const MessageInput = ({
             ? "flex h-8 w-8 cursor-default items-center justify-center max-md:h-[44px] max-md:w-[36px]"
             : "flex h-8 w-8 cursor-default items-center justify-center"
         }
-        aria-label="Token usage for this billing period"
+        aria-label={
+          usesExternalProvider
+            ? "Using external LLM provider"
+            : "Token usage for this billing period"
+        }
+        data-testid="composer-token-usage"
       >
         <TokenUsageRing
           usedRatio={tokenUsage?.used_ratio ?? null}
-          unlimited={tokenUsage?.unlimited ?? true}
+          unlimited={usesExternalProvider || (tokenUsage?.unlimited ?? true)}
           className={MOBILE_COMPOSER_ENABLED ? "max-md:h-[28px] max-md:w-[28px]" : undefined}
         />
       </div>

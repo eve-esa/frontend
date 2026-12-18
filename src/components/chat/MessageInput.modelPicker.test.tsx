@@ -2,9 +2,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { blankBuildTimeEnv } from "@/test-utils/runtimeConfigStub";
+import type { TokenUsageResponse } from "@/services/useTokenUsage";
 import type { ModelListResponse } from "@/types";
+import { LOCAL_STORAGE_MODEL_SELECTION } from "@/utilities/localStorage";
 import type { ConfigKey } from "@/utilities/runtimeConfig";
 
 /**
@@ -17,6 +19,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const mocks = vi.hoisted(() => ({
   models: undefined as ModelListResponse | undefined,
+  tokenUsage: undefined as TokenUsageResponse | undefined,
   dialogOpen: vi.fn(),
 }));
 
@@ -43,7 +46,7 @@ vi.mock("@/services/useListModels", () => ({
   useListModels: () => ({ data: mocks.models }),
 }));
 vi.mock("@/services/useTokenUsage", () => ({
-  useTokenUsage: () => ({ data: undefined }),
+  useTokenUsage: () => ({ data: mocks.tokenUsage }),
 }));
 
 const PLATFORM = [
@@ -78,7 +81,7 @@ const mount = async (
   mocks.models = { platform, custom } as unknown as ModelListResponse;
   const setItem = vi.fn();
   vi.stubGlobal("localStorage", {
-    getItem: (key: string) => (key === "model_selection" ? stored : null),
+    getItem: (key: string) => (key === LOCAL_STORAGE_MODEL_SELECTION ? stored : null),
     setItem,
     removeItem: vi.fn(),
   });
@@ -228,5 +231,59 @@ describe("a model the health check finds down", () => {
     });
     expect(screen.getByTestId("composer-model-picker").textContent).toContain("EVE-Instruct");
     expect(setItem).not.toHaveBeenCalledWith("model_selection", expect.anything());
+  });
+});
+
+describe("the token wheel", () => {
+  const usage: TokenUsageResponse = {
+    unlimited: false,
+    rate_limit_group: "free",
+    used_tokens: 250,
+    max_tokens: 1000,
+    remaining_tokens: 750,
+    used_ratio: 0.25,
+    remaining_ratio: 0.75,
+    period_start: null,
+    period_end: null,
+  };
+
+  const hoverWheel = async () => {
+    const wheel = screen.getByTestId("composer-token-usage");
+    fireEvent.pointerMove(wheel, { pointerType: "mouse" });
+    return { wheel, tooltip: (await screen.findByRole("tooltip")).textContent };
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    mocks.tokenUsage = usage;
+  });
+
+  afterEach(() => {
+    mocks.tokenUsage = undefined;
+  });
+
+  it("says an external provider is used, with no usage, for the user's own model", async () => {
+    await mount({}, CUSTOM, { stored: JSON.stringify({ type: "custom", id: "cm1" }) });
+    const { wheel, tooltip } = await hoverWheel();
+
+    expect(tooltip).toContain("Using external LLM provider");
+    expect(tooltip).not.toContain("tokens used");
+    expect(wheel.getAttribute("aria-label")).toBe("Using external LLM provider");
+    expect(wheel.querySelectorAll("circle")).toHaveLength(1);
+  });
+
+  it("shows the token budget for a platform model", async () => {
+    await mount({}, CUSTOM, { stored: JSON.stringify({ type: "platform", id: "eve-instruct" }) });
+    const { wheel, tooltip } = await hoverWheel();
+
+    expect(tooltip).toContain("tokens used");
+    expect(wheel.querySelectorAll("circle")).toHaveLength(2);
   });
 });
