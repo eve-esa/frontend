@@ -31,6 +31,7 @@ import { extractGalleryImages, MarkdownImage, type GalleryImage } from "./Markdo
 import {
   ArtifactDownloadChip,
   isArtifactDownloadLink,
+  linkText,
 } from "./ArtifactDownloadChip";
 import type { MarkerInstance } from "@/utilities/citations";
 import {
@@ -243,7 +244,7 @@ const StreamdownText: React.FC<StreamdownTextProps> = ({
         return (
           <ArtifactDownloadChip
             href={href!}
-            filename={typeof children === "string" ? children : undefined}
+            filename={linkText(children).trim() || undefined}
           />
         );
       }

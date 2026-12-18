@@ -8,7 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/axios", () => ({ default: { get: vi.fn() } }));
 
-import { downloadFilename, isArtifactDownloadLink } from "./ArtifactDownloadChip";
+import { createElement } from "react";
+import {
+  chipLabel,
+  downloadFilename,
+  isArtifactDownloadLink,
+  linkText,
+} from "./ArtifactDownloadChip";
 
 const PAGE = "https://app.example.test";
 const CONVERSATION = "6b0449a298c0509f35a02337";
@@ -64,5 +70,35 @@ describe("downloadFilename", () => {
   it("names an artifact after the link text", () => {
     expect(downloadFilename("/artifacts/abc", "chart.png")).toBe("chart.png");
     expect(downloadFilename("/artifacts/abc")).toBe("artifact");
+  });
+});
+
+describe("linkText", () => {
+  it("reads the text of a code span", () => {
+    expect(linkText(createElement("code", null, "time_mean.nc"))).toBe("time_mean.nc");
+  });
+
+  it("joins mixed text and elements", () => {
+    const children = ["Get ", createElement("strong", null, createElement("code", null, "a.nc")), " now"];
+    expect(linkText(children)).toBe("Get a.nc now");
+  });
+
+  it("is empty for no children", () => {
+    expect(linkText(undefined)).toBe("");
+    expect(linkText(null)).toBe("");
+  });
+});
+
+describe("chipLabel", () => {
+  it("shows the link text when there is one", () => {
+    expect(chipLabel(`${WORKSPACE}/time_mean.nc`, "time_mean.nc")).toBe("time_mean.nc");
+  });
+
+  it("shows the workspace file name, not the full path, without link text", () => {
+    expect(chipLabel(`${WORKSPACE}/out/time_mean.nc`)).toBe("time_mean.nc");
+  });
+
+  it("shows an artifact link as written without link text", () => {
+    expect(chipLabel("/artifacts/6b044ad3b21a904b8785b71b")).toBe("/artifacts/6b044ad3b21a904b8785b71b");
   });
 });

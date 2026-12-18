@@ -18,6 +18,7 @@ import { extractGalleryImages, MarkdownImage, type GalleryImage } from "./Markdo
 import {
   ArtifactDownloadChip,
   isArtifactDownloadLink,
+  linkText,
 } from "./ArtifactDownloadChip";
 import "katex/dist/katex.min.css";
 import type { Pluggable } from "unified";
@@ -77,7 +78,7 @@ const SmartText: React.FC<SmartTextProps> = ({ text, className, markers }) => {
           <ArtifactDownloadChip
             href={href!}
             filename={
-              typeof children === "string" ? children : undefined
+              linkText(children).trim() || undefined
             }
           />
         );
