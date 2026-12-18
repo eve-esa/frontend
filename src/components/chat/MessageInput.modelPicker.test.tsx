@@ -74,14 +74,14 @@ afterEach(() => {
 const mount = async (
   flags: Partial<Record<ConfigKey, string>>,
   custom: { id: string; display_name: string; model_name: string }[] = [],
-  selection: string | null = null,
+  { platform = PLATFORM, stored = null }: { platform?: unknown[]; stored?: string | null } = {},
 ) => {
   blankBuildTimeEnv();
   (window as unknown as { __EVE_CONFIG__: unknown }).__EVE_CONFIG__ = flags;
-  mocks.models = { platform: PLATFORM, custom } as unknown as ModelListResponse;
+  mocks.models = { platform, custom } as unknown as ModelListResponse;
   const setItem = vi.fn();
   vi.stubGlobal("localStorage", {
-    getItem: (key: string) => (key === LOCAL_STORAGE_MODEL_SELECTION ? selection : null),
+    getItem: (key: string) => (key === LOCAL_STORAGE_MODEL_SELECTION ? stored : null),
     setItem,
     removeItem: vi.fn(),
   });
@@ -208,6 +208,32 @@ describe("the model picker groups", () => {
   });
 });
 
+describe("a model the health check finds down", () => {
+  const down = PLATFORM.map((model) =>
+    model.id === "mistral-small-latest" ? { ...model, available: false } : model,
+  );
+
+  it("is greyed out with a hint and cannot be chosen", async () => {
+    await mount({ FEATURE_SETTINGS_PAGE: "true" }, [], { platform: down });
+    openPicker();
+    const item = [
+      ...screen.getByTestId("composer-model-picker-group-eve").querySelectorAll('[role="option"]'),
+    ].find((el) => el.textContent?.includes("Mistral Small")) as HTMLElement;
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.textContent).toContain("Temporarily unavailable");
+  });
+
+  it("shows the fallback while down, without overwriting the stored choice", async () => {
+    const { setItem } = await mount({ FEATURE_SETTINGS_PAGE: "true" }, [], {
+      platform: down,
+      stored: JSON.stringify({ type: "platform", id: "mistral-small-latest" }),
+    });
+    expect(screen.getByTestId("composer-model-picker").textContent).toContain("EVE-Instruct");
+    expect(setItem).not.toHaveBeenCalledWith("model_selection", expect.anything());
+  });
+});
+
 describe("the token wheel", () => {
   const usage: TokenUsageResponse = {
     unlimited: false,
@@ -244,7 +270,7 @@ describe("the token wheel", () => {
   });
 
   it("says an external provider is used, with no usage, for the user's own model", async () => {
-    await mount({}, CUSTOM, JSON.stringify({ type: "custom", id: "cm1" }));
+    await mount({}, CUSTOM, { stored: JSON.stringify({ type: "custom", id: "cm1" }) });
     const { wheel, tooltip } = await hoverWheel();
 
     expect(tooltip).toContain("Using external LLM provider");
@@ -254,7 +280,7 @@ describe("the token wheel", () => {
   });
 
   it("shows the token budget for a platform model", async () => {
-    await mount({}, CUSTOM, JSON.stringify({ type: "platform", id: "eve-instruct" }));
+    await mount({}, CUSTOM, { stored: JSON.stringify({ type: "platform", id: "eve-instruct" }) });
     const { wheel, tooltip } = await hoverWheel();
 
     expect(tooltip).toContain("tokens used");
