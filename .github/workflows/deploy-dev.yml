@@ -129,6 +129,7 @@ jobs:
               "CONTACT_URL": "${{ vars.VITE_CONTACT_URL }}",
               "PRIVACY_POLICY_URL": "${{ vars.VITE_PRIVACY_POLICY_URL }}",
               "ABOUT_US_URL": "${{ vars.VITE_ABOUT_US_URL }}",
+              "EVE_VERSION": "${{ vars.EVE_VERSION }}",
               "AUTH_ISSUER": "${{ vars.AUTH_ISSUER }}",
               "AUTH_CLIENT_ID": "${{ vars.AUTH_CLIENT_ID }}",
               "AUTH_SCOPE": "${{ vars.AUTH_SCOPE }}",
