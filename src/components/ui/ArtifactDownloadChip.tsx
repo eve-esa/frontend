@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { isValidElement, useState, type ReactNode } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDownload, faFile } from "@fortawesome/free-solid-svg-icons";
 import { Spinner } from "./Spinner";
@@ -57,6 +57,27 @@ export const downloadFilename = (href: string, label?: string): string => {
   return label || "artifact";
 };
 
+/**
+ * Plain text of a link's children, so `` [`a.nc`](…) `` names the chip
+ * `a.nc`. Markdown passes formatted link text as elements, not a string.
+ */
+export const linkText = (children: ReactNode): string => {
+  if (typeof children === "string" || typeof children === "number") {
+    return String(children);
+  }
+  if (Array.isArray(children)) return children.map(linkText).join("");
+  if (isValidElement<{ children?: ReactNode }>(children)) {
+    return linkText(children.props.children);
+  }
+  return "";
+};
+
+/** What the chip shows: the link text, else the workspace file's name. */
+export const chipLabel = (href: string, filename?: string): string => {
+  if (filename) return filename;
+  return workspaceFilePath(href) ? downloadFilename(href) : href;
+};
+
 type ArtifactDownloadChipProps = {
   /** Empty while the file is not stored yet: the chip shows its name only. */
   href: string;
@@ -113,7 +134,7 @@ export const ArtifactDownloadChip = ({
       )}
     >
       <FontAwesomeIcon icon={faFile} className="w-3.5 h-3.5 flex-none" />
-      <span className="truncate">{filename || href}</span>
+      <span className="truncate">{chipLabel(href, filename)}</span>
       {isDownloading ? (
         <Spinner size="xs" />
       ) : href ? (
