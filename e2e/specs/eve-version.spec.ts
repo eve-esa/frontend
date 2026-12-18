@@ -31,11 +31,11 @@ test.describe("EVE version in Settings, Account @prod", () => {
 
     const line = settings.section("account").getByTestId("app-version");
     if (served) {
-      await expect(line).toHaveText(
-        new RegExp(
-          `^EVE ${shown(served).replace(/\./g, "\\.")} \\(frontend [^)]+\\)$`,
-        ),
-      );
+      // A plain prefix, not a pattern built from the served value.
+      await expect(line).toHaveText(/^EVE \S+ \(frontend [^)]+\)$/);
+      expect(
+        (await line.innerText()).startsWith(`EVE ${shown(served)} (frontend `),
+      ).toBe(true);
     } else {
       await expect(line).toBeVisible();
       await expect(line).not.toContainText("EVE");
