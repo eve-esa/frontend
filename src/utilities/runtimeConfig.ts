@@ -76,6 +76,10 @@ export type ConfigKey =
   | "CONTACT_URL"
   | "PRIVACY_POLICY_URL"
   | "ABOUT_US_URL"
+  // The EVE release users know from announcements and demos (for example
+  // "v1.1"), not a repository version. Set per environment when a release is
+  // announced, so it changes without a new build.
+  | "EVE_VERSION"
   // The OIDC provider coordinates. Per-environment by nature (each environment
   // has its own issuer and app client), so they follow the same route as the
   // URLs above: injected at the release stage, VITE_ fallback for local dev.
@@ -144,6 +148,7 @@ const BUILD_TIME: Record<ConfigKey, string | undefined> = {
   CONTACT_URL: import.meta.env.VITE_CONTACT_URL,
   PRIVACY_POLICY_URL: import.meta.env.VITE_PRIVACY_POLICY_URL,
   ABOUT_US_URL: import.meta.env.VITE_ABOUT_US_URL,
+  EVE_VERSION: import.meta.env.VITE_EVE_VERSION,
   AUTH_ISSUER: import.meta.env.VITE_AUTH_ISSUER,
   AUTH_CLIENT_ID: import.meta.env.VITE_AUTH_CLIENT_ID,
   AUTH_SCOPE: import.meta.env.VITE_AUTH_SCOPE,
