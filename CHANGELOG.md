@@ -16,6 +16,28 @@ Release and promotes staging. Production is promoted from there by an explicit d
 The "Pilot history" section at the bottom predates this repository's version series: no tag was ever
 cut for it. The released tags start at `v0.0.1`.
 
+## [1.5.0](https://github.com/eve-esa/frontend/compare/v1.4.0...v1.5.0) (2026-12-18)
+
+
+### Added
+
+* **chat:** attach documents to a conversation and wait until they are read ([#231](https://github.com/eve-esa/frontend/issues/231)) ([c6a1755](https://github.com/eve-esa/frontend/commit/c6a17551d446f924ff5adcc6742811bc6b2f010b))
+* **chat:** grey out models the backend finds down ([#257](https://github.com/eve-esa/frontend/issues/257)) ([3147a42](https://github.com/eve-esa/frontend/commit/3147a420f00546848a3647337a24fd4401e63c9b))
+* **chat:** parse documents on attach and show live progress ([#255](https://github.com/eve-esa/frontend/issues/255)) ([dd371e4](https://github.com/eve-esa/frontend/commit/dd371e4ee601ab8f08346a11b5c8d74b06bb0597))
+* **chat:** show when an external LLM provider is used ([#258](https://github.com/eve-esa/frontend/issues/258)) ([45fd87b](https://github.com/eve-esa/frontend/commit/45fd87b8e5e368566ba3eef51fcadbc8300a4075))
+* **settings:** show the EVE version in Account ([#260](https://github.com/eve-esa/frontend/issues/260)) ([ee864e0](https://github.com/eve-esa/frontend/commit/ee864e0b6c5ab44abd86fd22eb13810fcb5d9e73))
+
+
+### Fixed
+
+* **chat:** document upload steps, PDF/TXT/MD only, and parser files hidden ([#249](https://github.com/eve-esa/frontend/issues/249)) ([38e3aae](https://github.com/eve-esa/frontend/commit/38e3aaee1b6f9e3c6d2a71c3243bc321998a0849))
+* **chat:** show file name on code-styled chips ([#261](https://github.com/eve-esa/frontend/issues/261)) ([8915d76](https://github.com/eve-esa/frontend/commit/8915d768973852779d4416e8991e6d7a5c0d27d4))
+
+
+### Changed
+
+* **chat:** send every turn to the agentic routes ([#248](https://github.com/eve-esa/frontend/issues/248)) ([1363f82](https://github.com/eve-esa/frontend/commit/1363f82d43579bb8811a15e3280480acd54fb776))
+
 ## [1.4.0](https://github.com/eve-esa/frontend/compare/v1.3.2...v1.4.0) (2026-12-01)
 
 
