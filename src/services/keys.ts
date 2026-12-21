@@ -35,6 +35,7 @@ export const QUERY_KEYS = {
   imageBlob: "imageBlob",
   myImages: "myImages",
   apiKeys: "apiKeys",
+  apiKeysUsage: "apiKeysUsage",
   gatewayModels: "gatewayModels",
   sandbox: "sandbox",
   sandboxFiles: "sandboxFiles",

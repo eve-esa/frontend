@@ -7,7 +7,7 @@ import { ApiKeyDeleteConfirm } from "@/components/api-keys/ApiKeyDeleteConfirm";
 import { ApiKeysList } from "@/components/api-keys/ApiKeysList";
 import { ApiKeySecretReveal } from "@/components/api-keys/ApiKeySecretReveal";
 import { ApiKeyUsageSnippet } from "@/components/api-keys/ApiKeyUsageSnippet";
-import { useDeleteApiKey, useListApiKeys } from "@/services/useApiKeys";
+import { useApiKeysUsage, useDeleteApiKey, useListApiKeys } from "@/services/useApiKeys";
 import { MUTATION_KEYS } from "@/services/keys";
 import { countActive, countDescendants } from "@/utilities/apiKeys";
 import type { ApiError, ApiKey, CreatedApiKey } from "@/types";
@@ -33,6 +33,7 @@ export const ApiKeysSection = () => {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const { data, isLoading, isError, isFetching, refetch } = useListApiKeys(true);
+  const { data: usage, isError: usageFailed } = useApiKeysUsage();
   const {
     mutate: deleteKey,
     isPending: isDeleting,
@@ -155,6 +156,8 @@ export const ApiKeysSection = () => {
               onDelete={handleDeleteRequest}
               createButtonRef={createButtonRef}
               createTestId="settings-apikeys-create"
+              usage={usage}
+              usageFailed={usageFailed}
             />
           </div>
         </SettingsPanel>

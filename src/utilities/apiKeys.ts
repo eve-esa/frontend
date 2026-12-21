@@ -1,4 +1,14 @@
-import type { ApiError, ApiErrorDetail, ApiKey, ApiKeyStatus, CreateApiKeyBody } from "@/types";
+import type {
+  ApiError,
+  ApiErrorDetail,
+  ApiKey,
+  ApiKeyStatus,
+  ApiKeysUsageResponse,
+  ApiKeyUsage,
+  ApiKeyUsageCount,
+  ApiKeyUsageKind,
+  CreateApiKeyBody,
+} from "@/types";
 
 // Fallback when GET /users/api-keys omits X-API-Key-Limit (an older backend,
 // or a header CORS has not exposed yet). Matches the backend default
@@ -104,6 +114,34 @@ export const expiryShort = (
   if (status === "expired") return "Expired";
   return expiresAt ? formatDate(expiresAt) : "No expiry";
 };
+
+const COUNT = new Intl.NumberFormat("en-US");
+
+/** "1 request, 5,400 tokens". */
+export const usageLabel = ({ requests, tokens }: ApiKeyUsageCount): string =>
+  `${COUNT.format(requests)} ${requests === 1 ? "request" : "requests"}, ` +
+  `${COUNT.format(tokens)} ${tokens === 1 ? "token" : "tokens"}`;
+
+const USAGE_KINDS: [ApiKeyUsageKind, string][] = [
+  ["models", "Models (/v1)"],
+  ["chat", "Chat"],
+  ["retrieve", "Document search"],
+  ["toolkits", "Toolkits"],
+  ["upload", "File uploads"],
+];
+
+/** One line per kind of call the key made, always in the same order. */
+export const usageBreakdown = (usage: ApiKeyUsage): { label: string; value: string }[] =>
+  USAGE_KINDS.flatMap(([kind, label]) => {
+    const count = usage.by_kind[kind];
+    return count ? [{ label, value: usageLabel(count) }] : [];
+  });
+
+/** The period the usage covers, and when the budget resets. */
+export const usagePeriodLabel = (usage: ApiKeysUsageResponse): string =>
+  usage.period_end
+    ? `Usage since ${formatDate(usage.period_start)}, resets ${formatDate(usage.period_end)}`
+    : "Usage in the last 30 days";
 
 /**
  * Counts a key's active descendants (children, grandchildren, …) by walking

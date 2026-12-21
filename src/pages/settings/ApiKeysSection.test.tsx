@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiKey } from "@/types";
+import type { ApiKey, ApiKeysUsageResponse } from "@/types";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -34,6 +34,7 @@ const makeKey = (over: Partial<ApiKey>): ApiKey => ({
 });
 
 let keys: ApiKey[] = [];
+let usage: () => Promise<{ data: ApiKeysUsageResponse }>;
 
 beforeEach(() => {
   keys = [
@@ -41,12 +42,32 @@ beforeEach(() => {
     makeKey({ id: "key-2", name: "CI job", token_suffix: "d4e5f6" }),
   ];
   get.mockImplementation((url: string) =>
-    Promise.resolve(
-      url === "/users/api-keys"
-        ? { data: keys, headers: { "x-api-key-limit": "10" } }
-        : { data: { data: [] }, headers: {} },
-    ),
+    url === "/users/api-keys/usage"
+      ? usage()
+      : Promise.resolve(
+          url === "/users/api-keys"
+            ? { data: keys, headers: { "x-api-key-limit": "10" } }
+            : { data: { data: [] }, headers: {} },
+        ),
   );
+  usage = () =>
+    Promise.resolve({
+      data: {
+        period_start: "2026-12-01T09:00:00Z",
+        period_end: "2027-01-01T09:00:00Z",
+        keys: [
+          {
+            id: "key-2",
+            requests: 3,
+            tokens: 5400,
+            by_kind: {
+              models: { requests: 2, tokens: 5200 },
+              retrieve: { requests: 1, tokens: 200 },
+            },
+          },
+        ],
+      },
+    });
   post.mockResolvedValue({
     data: { ...makeKey({ id: "key-3", name: "New" }), token: "eve_secret_value_123" },
   });
@@ -173,5 +194,22 @@ describe("ApiKeysSection", () => {
     fireEvent.click(button);
     fireEvent.click(await screen.findByTestId("api-key-delete-cancel"));
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("shows each key's usage of the period under its row", async () => {
+    await renderSection();
+    await screen.findByText("Usage since 1 Dec 2026, resets 1 Jan 2027");
+    const line = (id: string) => rowOf(id).nextElementSibling as HTMLElement;
+    expect(line("key-1").textContent).toBe("No usage in this period");
+    expect(line("key-2").textContent).toContain("3 requests, 5,400 tokens");
+    expect(line("key-2").textContent).toContain("Document search1 request, 200 tokens");
+  });
+
+  it("keeps the keys when their usage cannot be loaded", async () => {
+    usage = () => Promise.reject(new Error("down"));
+    await renderSection();
+    await screen.findByText("Could not load the usage of your keys.");
+    expect(rowOf("key-1")).toBeTruthy();
+    expect(screen.queryByTestId("api-key-usage")).toBeNull();
   });
 });

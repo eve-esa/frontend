@@ -4,7 +4,13 @@ import api from "./axios";
 import { MUTATION_KEYS, QUERY_KEYS } from "./keys";
 import { CREATE_API_KEY_MUTATION_OPTIONS } from "./apiKeysMutationOptions";
 import { parseLimitHeader } from "@/utilities/apiKeys";
-import type { ApiError, ApiKey, CreateApiKeyBody, CreatedApiKey } from "@/types";
+import type {
+  ApiError,
+  ApiKey,
+  ApiKeysUsageResponse,
+  CreateApiKeyBody,
+  CreatedApiKey,
+} from "@/types";
 
 export type ApiKeysList = {
   keys: ApiKey[];
@@ -46,6 +52,19 @@ export const useListApiKeys = (enabled: boolean) =>
     queryKey: [QUERY_KEYS.apiKeys],
     queryFn: fetchApiKeys,
     enabled,
+    staleTime: 0,
+  });
+
+const fetchApiKeysUsage = async (): Promise<ApiKeysUsageResponse> => {
+  const { data } = await api.get<ApiKeysUsageResponse>("/users/api-keys/usage");
+  return data;
+};
+
+/** Requests and tokens per key this period. Fetched on every opening, like the list. */
+export const useApiKeysUsage = () =>
+  useQuery({
+    queryKey: [QUERY_KEYS.apiKeysUsage],
+    queryFn: fetchApiKeysUsage,
     staleTime: 0,
   });
 

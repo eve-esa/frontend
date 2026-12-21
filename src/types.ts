@@ -402,6 +402,24 @@ export type ApiKey = {
 // `mutation.data` (see the create mutation's secret-hygiene comment).
 export type CreatedApiKey = ApiKey & { token: string };
 
+// models: /v1, retrieve: document search, toolkits: /mcp.
+export type ApiKeyUsageKind = "models" | "chat" | "retrieve" | "toolkits" | "upload";
+
+export type ApiKeyUsageCount = { requests: number; tokens: number };
+
+export type ApiKeyUsage = ApiKeyUsageCount & {
+  id: string;
+  by_kind: Partial<Record<ApiKeyUsageKind, ApiKeyUsageCount>>;
+};
+
+// GET /users/api-keys/usage. A key without calls in the period is left out;
+// `period_end` is null for an account without a budget period.
+export type ApiKeysUsageResponse = {
+  period_start: string;
+  period_end: string | null;
+  keys: ApiKeyUsage[];
+};
+
 // Body of POST /users/api-keys. Every field optional: an omitted name gets
 // a generated one server side, and an omitted `expires_in_days` gets the
 // server default (90 days) rather than "never" (only an explicit `null`
