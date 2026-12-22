@@ -475,3 +475,47 @@ describe("card on a phone", () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 });
+
+describe("copy actions of the source card", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  beforeEach(() => {
+    Answer = SmartText as Renderer;
+    writeText.mockClear();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  });
+
+  // "[1]" starts at code point 18 of the answer below.
+  const paper = doc(1, [18], {
+    provider: "wiley",
+    provider_label: "Wiley AI Gateway",
+    title: "Synthesis of Methane Observations Across Scales",
+    meta: { authors: ["Daniel H. Cusworth"], year: 2020, venue: "Geophysical Research Letters" },
+    locator: { doi: "10.1029/2020GL087869" },
+    open: { type: "url", href: "https://doi.org/10.1029/2020GL087869" },
+  });
+
+  it("copies the plain line and the BibTeX entry, each with its own Copied state", async () => {
+    renderAnswer("Methane is patchy.[1]", [paper]);
+    fireEvent.click(screen.getByTestId("citation-marker"));
+    const card = screen.getByTestId("source-card");
+    const bibtex = within(card).getByTestId("source-copy-bibtex");
+    const plain = within(card).getByTestId("source-copy-citation");
+    expect(bibtex.textContent).toBe("Copy BibTeX");
+
+    fireEvent.click(bibtex);
+    await tick();
+    expect(writeText).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^@article\{Cusworth2020,\n {2}author {2}= \{Daniel H\. Cusworth\},/),
+    );
+    expect(writeText.mock.calls[0]).toEqual([expect.stringContaining("doi     = {10.1029/2020GL087869}")]);
+    expect(bibtex.textContent).toBe("Copied");
+    expect(plain.textContent).toBe("Copy citation");
+
+    fireEvent.click(plain);
+    await tick();
+    expect(writeText).toHaveBeenLastCalledWith(
+      "Synthesis of Methane Observations Across Scales. Geophysical Research Letters, 2020. doi:10.1029/2020GL087869",
+    );
+  });
+});

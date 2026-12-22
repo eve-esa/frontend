@@ -472,6 +472,123 @@ export const citationText = (source: CitationSource): string => {
   return parts.join(". ");
 };
 
+// ---------------------------------------------------------------------------
+// BibTeX
+// ---------------------------------------------------------------------------
+
+const BIBTEX_SPECIAL: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "{": "\\{",
+  "}": "\\}",
+  "&": "\\&",
+  "%": "\\%",
+  $: "\\$",
+  "#": "\\#",
+  _: "\\_",
+  "~": "\\textasciitilde{}",
+  "^": "\\textasciicircum{}",
+};
+
+/** Text with the characters BibTeX and LaTeX treat as commands made literal; whitespace folded. */
+const bibtexText = (value: string): string =>
+  value.replace(/\s+/g, " ").trim().replace(/[\\{}&%$#_~^]/g, (ch) => BIBTEX_SPECIAL[ch]);
+
+/** A URL or DOI as the url package reads it: only braces and whitespace can break the field. */
+const bibtexVerbatim = (value: string): string => value.replace(/[{}\s]/g, "");
+
+const authorsOf = (source: CitationSource): string[] => {
+  const raw = source.meta?.authors;
+  return Array.isArray(raw)
+    ? raw.filter((a): a is string => typeof a === "string" && a.trim() !== "").map((a) => a.trim())
+    : [];
+};
+
+/** "Cusworth, Daniel H." and "Daniel H. Cusworth" both give "Cusworth". */
+const surnameOf = (author: string): string => {
+  const [beforeComma] = author.split(",");
+  if (author.includes(",")) return beforeComma.trim();
+  const words = author.split(/\s+/);
+  return words[words.length - 1];
+};
+
+/** ASCII letters and digits only: a key must survive every BibTeX tool. */
+const keyPart = (value: string): string =>
+  value.normalize("NFD").replace(/[^A-Za-z0-9]/g, "");
+
+const TITLE_STOP_WORDS = new Set(["a", "an", "the", "on", "of", "in", "for", "and", "to"]);
+
+/** The authors and year an entry prints: none for the user's own file, a STAC item's capture year. */
+const entryAuthorsAndYear = (source: CitationSource): { authors: string[]; year: string | null } => {
+  const year =
+    metaValue(source, "year") ??
+    (source.kind === "stac_item" ? locatorValue(source, "datetime")?.slice(0, 4) ?? null : null);
+  return {
+    authors: isUserFile(source) ? [] : authorsOf(source),
+    year: year && /^\d{4}$/.test(year) ? year : null,
+  };
+};
+
+/** `Cusworth2020`: first author's surname and the year, else the title's first word. */
+export const bibtexKey = (source: CitationSource): string => {
+  const { authors, year } = entryAuthorsAndYear(source);
+  let stem = authors[0] ? keyPart(surnameOf(authors[0])) : "";
+  if (!stem) {
+    const word = sourceTitle(source)
+      .split(/\s+/)
+      .map(keyPart)
+      .find((w) => w && !TITLE_STOP_WORDS.has(w.toLowerCase()));
+    stem = word ? word[0].toUpperCase() + word.slice(1) : "";
+  }
+  return `${stem || "source"}${year ?? ""}`;
+};
+
+/**
+ * One BibTeX entry for "Copy BibTeX", built from what the Source carries:
+ * `@article` for a paper with a journal, `@misc` for anything else (a page, a
+ * dataset, a STAC item, the user's own file). Volume, issue and pages are not
+ * in the Source, so they are left out rather than guessed.
+ */
+export const citationBibtex = (source: CitationSource): string => {
+  const venue = metaValue(source, "venue");
+  const ownFile = isUserFile(source);
+  const isArticle = !ownFile && source.kind !== "stac_item" && Boolean(venue);
+  const fields: [string, string][] = [];
+  const { authors, year } = entryAuthorsAndYear(source);
+  if (authors.length) fields.push(["author", authors.map(bibtexText).join(" and ")]);
+  // Double braces keep the title's capitals (acronyms, place names) as written.
+  fields.push(["title", `{${bibtexText(sourceTitle(source))}}`]);
+  if (isArticle && venue) fields.push(["journal", bibtexText(venue)]);
+  if (source.kind === "stac_item") {
+    const collection = locatorValue(source, "stac_collection");
+    const item = locatorValue(source, "stac_item_id");
+    const where = [collection ? `collection ${collection}` : null, item ? `item ${item}` : null]
+      .filter(Boolean)
+      .join(", ");
+    if (where) fields.push(["howpublished", bibtexText(`STAC ${where}`)]);
+  } else if (!isArticle && !ownFile && venue) {
+    fields.push(["howpublished", bibtexText(venue)]);
+  }
+  if (year) fields.push(["year", year]);
+  const page = locatorValue(source, "page");
+  if (page && !isArticle) fields.push(["note", `Page ${bibtexText(page)}`]);
+  if (ownFile && source.provider_label) {
+    const note = bibtexText(source.provider_label);
+    const at = fields.findIndex(([name]) => name === "note");
+    if (at >= 0) fields[at] = ["note", `${note}, ${fields[at][1]}`];
+    else fields.push(["note", note]);
+  }
+  const doi = doiOf(source);
+  if (doi) fields.push(["doi", bibtexVerbatim(doi)]);
+  const href = ownFile ? null : externalHref(source);
+  if (href) fields.push(["url", bibtexVerbatim(href)]);
+
+  const width = Math.max(...fields.map(([name]) => name.length));
+  const body = fields
+    .map(([name, value]) => `  ${name.padEnd(width)} = {${value}}`)
+    .join(",\n");
+  return `@${isArticle ? "article" : "misc"}{${bibtexKey(source)},\n${body}\n}`;
+};
+
 /** The answer as copied with its numbered sources appended. */
 export const copyWithSources = (answer: string, citations: readonly Citation[]): string => {
   const items = citedSources(citations);
