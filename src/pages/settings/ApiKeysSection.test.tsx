@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiKey, ApiKeysUsageResponse } from "@/types";
+import type { ApiKey, ApiKeysUsageResponse, ApiKeyUsageLogResponse } from "@/types";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -34,27 +34,34 @@ const makeKey = (over: Partial<ApiKey>): ApiKey => ({
 });
 
 let keys: ApiKey[] = [];
-let usage: () => Promise<{ data: ApiKeysUsageResponse }>;
+let usage: (
+  days?: number,
+  params?: Record<string, unknown>,
+) => Promise<{ data: ApiKeysUsageResponse }>;
+let log: (params?: Record<string, unknown>) => Promise<{ data: ApiKeyUsageLogResponse }>;
 
 beforeEach(() => {
   keys = [
     makeKey({ id: "key-1", name: "Local script" }),
     makeKey({ id: "key-2", name: "CI job", token_suffix: "d4e5f6" }),
   ];
-  get.mockImplementation((url: string) =>
+  get.mockImplementation((url: string, config?: { params?: Record<string, unknown> }) =>
     url === "/users/api-keys/usage"
-      ? usage()
-      : Promise.resolve(
+      ? usage(config?.params?.days as number | undefined, config?.params)
+      : url === "/users/api-keys/usage/log"
+        ? log(config?.params)
+        : Promise.resolve(
           url === "/users/api-keys"
             ? { data: keys, headers: { "x-api-key-limit": "10" } }
             : { data: { data: [] }, headers: {} },
         ),
   );
-  usage = () =>
+  usage = (days) =>
     Promise.resolve({
       data: {
         period_start: "2026-12-01T09:00:00Z",
-        period_end: "2027-01-01T09:00:00Z",
+        period_end: days ? null : "2027-01-01T09:00:00Z",
+        days: days ?? null,
         keys: [
           {
             id: "key-2",
@@ -66,6 +73,36 @@ beforeEach(() => {
             },
           },
         ],
+      },
+    });
+  log = () =>
+    Promise.resolve({
+      data: {
+        items: [
+          {
+            id: "row-1",
+            timestamp: "2026-12-21T10:00:00Z",
+            api_key_id: "key-2",
+            kind: "retrieve",
+            detail: null,
+            tokens: 200,
+            status_code: 200,
+            outcome: "success",
+            latency_ms: 1500,
+          },
+          {
+            id: "row-2",
+            timestamp: "2026-12-21T09:00:00Z",
+            api_key_id: "gone",
+            kind: "models",
+            detail: "eve-v1",
+            tokens: 0,
+            status_code: 502,
+            outcome: "error",
+            latency_ms: 40,
+          },
+        ],
+        next_before: null,
       },
     });
   post.mockResolvedValue({
@@ -196,13 +233,54 @@ describe("ApiKeysSection", () => {
     await waitFor(() => expect(document.activeElement).toBe(button));
   });
 
-  it("shows each key's usage of the period under its row", async () => {
+  it("shows each key's requests and tokens in the table", async () => {
     await renderSection();
-    await screen.findByText("Usage since 1 Dec 2026, resets 1 Jan 2027");
-    const line = (id: string) => rowOf(id).nextElementSibling as HTMLElement;
-    expect(line("key-1").textContent).toBe("No usage in this period");
-    expect(line("key-2").textContent).toContain("3 requests, 5,400 tokens");
-    expect(line("key-2").textContent).toContain("Document search1 request, 200 tokens");
+    await waitFor(() => expect(rowOf("key-2").textContent).toContain("5,400"));
+    const cell = (id: string, testId: string) =>
+      rowOf(id).querySelector(`[data-testid="${testId}"]`)?.textContent;
+    expect(cell("key-2", "api-key-requests")).toBe("3");
+    expect(cell("key-2", "api-key-tokens")).toBe("5,400");
+    expect(cell("key-1", "api-key-requests")).toBe("0");
+    expect(cell("key-1", "api-key-usage-inline")).toBe("0 requests, 0 tokens");
+  });
+
+  it("sums the usage of all keys, split by type, every type listed", async () => {
+    await renderSection();
+    await screen.findByText("Since 1 Dec 2026, resets 1 Jan 2027");
+    expect(screen.getByTestId("api-keys-usage-requests").textContent).toBe("3");
+    expect(screen.getByTestId("api-keys-usage-tokens").textContent).toBe("5,400");
+    const rows = screen.getAllByTestId("api-keys-usage-kind").map((row) => row.textContent);
+    expect(rows).toEqual([
+      "Models (/v1)25,200",
+      "Chat00",
+      "Document search1200",
+      "Toolkits00",
+      "File uploads00",
+    ]);
+  });
+
+  it("lists each call with its key, result and duration", async () => {
+    await renderSection();
+    const rows = await screen.findAllByTestId("api-keys-usage-log-row");
+    expect(rows.map((row) => row.dataset.kind)).toEqual(["retrieve", "models"]);
+    expect(rows[0].textContent).toContain("CI job");
+    expect(rows[0].textContent).toContain("1.5 s");
+    expect(rows[1].textContent).toContain("Deleted key");
+    expect(rows[1].textContent).toContain("502");
+    expect(rows[1].textContent).toContain("40 ms");
+    expect(screen.queryByTestId("api-keys-usage-log-more")).toBeNull();
+  });
+
+  it("asks for the days in the user's time zone", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const answer = usage;
+    usage = (days, params) => {
+      seen.push(params ?? {});
+      return answer(days, params);
+    };
+    await renderSection();
+    await screen.findByText("Since 1 Dec 2026, resets 1 Jan 2027");
+    expect(seen[0].tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 
   it("keeps the keys when their usage cannot be loaded", async () => {
@@ -210,6 +288,6 @@ describe("ApiKeysSection", () => {
     await renderSection();
     await screen.findByText("Could not load the usage of your keys.");
     expect(rowOf("key-1")).toBeTruthy();
-    expect(screen.queryByTestId("api-key-usage")).toBeNull();
+    expect(screen.queryByTestId("api-key-requests")).toBeNull();
   });
 });

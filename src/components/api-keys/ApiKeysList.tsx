@@ -1,9 +1,7 @@
-import { Fragment, type ReactNode, type Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
-import { usagePeriodLabel } from "@/utilities/apiKeys";
 import { ApiKeyRow } from "./ApiKeyRow";
-import { ApiKeyUsageRow } from "./ApiKeyUsageRow";
 import type { ApiKey, ApiKeysUsageResponse } from "@/types";
 
 type ApiKeysListProps = {
@@ -19,9 +17,8 @@ type ApiKeysListProps = {
   createButtonRef?: Ref<HTMLButtonElement>;
   /** The dialog and the Settings page keep their own create button test id. */
   createTestId: string;
-  /** Usage per key; without it no usage line shows. */
+  /** Usage per key; with it the table gets Requests and Tokens columns. */
   usage?: ApiKeysUsageResponse;
-  usageFailed?: boolean;
   /** Rendered last inside the loaded state, under the table. */
   children?: ReactNode;
 };
@@ -43,7 +40,6 @@ export const ApiKeysList = ({
   createButtonRef,
   createTestId,
   usage,
-  usageFailed,
   children,
 }: ApiKeysListProps) => (
   <>
@@ -92,12 +88,6 @@ export const ApiKeysList = ({
           </p>
         )}
 
-        {keys.length > 0 && (usage || usageFailed) && (
-          <p data-testid="api-keys-usage-period" className="text-sm text-primary-300">
-            {usage ? usagePeriodLabel(usage) : "Could not load the usage of your keys."}
-          </p>
-        )}
-
         {keys.length === 0 ? (
           <p data-testid="api-keys-empty" className="text-sm text-primary-300">
             No API keys yet. Create one to call EVE from your own code.
@@ -113,6 +103,22 @@ export const ApiKeysList = ({
                     Last used
                   </th>
                   <th scope="col" className="hidden w-24 pb-2 pr-2 font-medium sm:table-cell">Expires</th>
+                  {usage && (
+                    <>
+                      <th
+                        scope="col"
+                        className="hidden w-24 pb-2 pr-3 text-right font-medium lg:table-cell"
+                      >
+                        Requests
+                      </th>
+                      <th
+                        scope="col"
+                        className="hidden w-24 pb-2 pr-3 text-right font-medium lg:table-cell"
+                      >
+                        Tokens
+                      </th>
+                    </>
+                  )}
                   <th scope="col" className="w-10 pb-2">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -120,15 +126,12 @@ export const ApiKeysList = ({
               </thead>
               <tbody>
                 {keys.map((key) => (
-                  <Fragment key={key.id}>
-                    <ApiKeyRow apiKey={key} onDelete={onDelete} />
-                    {usage && (
-                      <ApiKeyUsageRow
-                        keyName={key.name}
-                        usage={usage.keys.find((entry) => entry.id === key.id)}
-                      />
-                    )}
-                  </Fragment>
+                  <ApiKeyRow
+                    key={key.id}
+                    apiKey={key}
+                    onDelete={onDelete}
+                    usage={usage ? (usage.keys.find((entry) => entry.id === key.id) ?? null) : undefined}
+                  />
                 ))}
               </tbody>
             </table>

@@ -5,12 +5,13 @@ import {
   createdLabel,
   expiryLabel,
   expiryShort,
+  formatCount,
   formatKeyMask,
   lastUsedLabel,
   lastUsedShort,
   provenanceLabel,
 } from "@/utilities/apiKeys";
-import type { ApiKey } from "@/types";
+import type { ApiKey, ApiKeyUsageCount } from "@/types";
 
 type ApiKeyRowProps = {
   apiKey: ApiKey;
@@ -18,6 +19,8 @@ type ApiKeyRowProps = {
   disabled?: boolean;
   /** Reference time for "Last used"; a prop so tests can pin it. */
   now?: number;
+  /** Adds the Requests and Tokens cells; null is a key without calls in the range. */
+  usage?: ApiKeyUsageCount | null;
 };
 
 /**
@@ -32,6 +35,7 @@ export const ApiKeyRow = ({
   onDelete,
   disabled,
   now = Date.now(),
+  usage,
 }: ApiKeyRowProps) => {
   const mask = formatKeyMask(apiKey.token_suffix);
   const provenance = provenanceLabel(apiKey.created_by_key_id);
@@ -79,6 +83,15 @@ export const ApiKeyRow = ({
               : "Never used"}
           </span>
         </div>
+        {/* The usage columns need the width of a large screen: below it, one line. */}
+        {usage !== undefined && (
+          <div
+            data-testid="api-key-usage-inline"
+            className="mt-1 text-[12px] tabular-nums text-natural-200 lg:hidden"
+          >
+            {formatCount(usage?.requests ?? 0)} requests, {formatCount(usage?.tokens ?? 0)} tokens
+          </div>
+        )}
       </td>
       <td
         data-testid="api-key-mask"
@@ -102,6 +115,22 @@ export const ApiKeyRow = ({
       >
         {expiryShort(apiKey.expires_at, apiKey.status)}
       </td>
+      {usage !== undefined && (
+        <>
+          <td
+            data-testid="api-key-requests"
+            className="hidden whitespace-nowrap py-3 pr-3 text-right text-sm tabular-nums text-natural-100 lg:table-cell"
+          >
+            {formatCount(usage?.requests ?? 0)}
+          </td>
+          <td
+            data-testid="api-key-tokens"
+            className="hidden whitespace-nowrap py-3 pr-3 text-right text-sm tabular-nums text-natural-100 lg:table-cell"
+          >
+            {formatCount(usage?.tokens ?? 0)}
+          </td>
+        </>
+      )}
       <td className="w-8 py-2 text-right">
         <Button
           type="button"

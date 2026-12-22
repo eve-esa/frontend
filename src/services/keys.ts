@@ -36,6 +36,7 @@ export const QUERY_KEYS = {
   myImages: "myImages",
   apiKeys: "apiKeys",
   apiKeysUsage: "apiKeysUsage",
+  apiKeysUsageLog: "apiKeysUsageLog",
   gatewayModels: "gatewayModels",
   sandbox: "sandbox",
   sandboxFiles: "sandboxFiles",
