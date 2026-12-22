@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useClipboard } from "@/hooks/useClipboard";
 import { CopyButton } from "@/components/ui/CopyButton";
 import {
+  citationBibtex,
   citationText,
   doiOf,
   externalHref,
@@ -21,7 +22,7 @@ import { CopyIcon, LockIcon, OpenIcon, PageIcon, ProviderSlug } from "./SourceLo
 
 /**
  * The source card (spec 4.4 to 4.7): provider row with the number, title,
- * passage, locator, Open and Copy citation. At most 320 px, anchored to the
+ * passage, locator, Open, Copy citation and Copy BibTeX. At most 320 px, anchored to the
  * element that opened it from md up, in place under its line on a phone. Colours from
  * BRAND.md: surface primary-600 (ESA white in light, `#001923` dark), edge
  * primary-400 ("Card edge"), text natural-50, secondary primary-300, links
@@ -223,20 +224,29 @@ const OpenAction = ({ source }: { source: CitationSource }) => {
   );
 };
 
-const CopyCitation = ({ source }: { source: CitationSource }) => {
+/** One copy action; each keeps its own "Copied" state. */
+const CopyAction = ({ text, label, testId }: { text: () => string; label: string; testId: string }) => {
   const { copyToClipboard, isCopied } = useClipboard();
   return (
     <button
       type="button"
-      data-testid="source-copy-citation"
+      data-testid={testId}
       className={QUIET}
-      onClick={() => void copyToClipboard(citationText(source))}
+      onClick={() => void copyToClipboard(text())}
     >
       <CopyIcon className="size-3" />
-      {isCopied ? "Copied" : "Copy citation"}
+      {isCopied ? "Copied" : label}
     </button>
   );
 };
+
+const CopyCitation = ({ source }: { source: CitationSource }) => (
+  <CopyAction text={() => citationText(source)} label="Copy citation" testId="source-copy-citation" />
+);
+
+const CopyBibtex = ({ source }: { source: CitationSource }) => (
+  <CopyAction text={() => citationBibtex(source)} label="Copy BibTeX" testId="source-copy-bibtex" />
+);
 
 /** The number chip at the right of the provider row (decorative: the dialog is named). */
 const NumberChip = ({ n }: { n: number }) => (
@@ -287,9 +297,10 @@ const SourceBody = ({ source, n, compact = false }: { source: Citation; n: numbe
           Your file: only you can see it.
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-4 border-t border-primary-400 pt-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-primary-400 pt-2">
         <OpenAction source={source} />
         <CopyCitation source={source} />
+        <CopyBibtex source={source} />
       </div>
     </>
   );
