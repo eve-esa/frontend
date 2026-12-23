@@ -56,8 +56,8 @@ export const SharedToolkitsList = ({
           data-testid="toolkits-auto-note"
           className="rounded-lg border border-success-200/50 bg-success-200/10 px-3 py-2 text-xs text-natural-100"
         >
-          Auto is on: the assistant picks among all these toolkits. Turn it off in the full screen
-          toolkits view to choose yourself.
+          Auto is on: the assistant picks among all these toolkits. Turn it off on the Toolkits
+          page to choose yourself.
         </p>
       )}
       {serversList.map((server) => {

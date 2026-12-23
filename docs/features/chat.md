@@ -51,14 +51,14 @@ description. The switch on a card is the same choice as the switch in the panel.
 **Enable all** and **Disable all** switch every toolkit shown at once, so after a search they act
 on the matching toolkits only. A toolkit that still needs credentials is left off.
 
-**Auto** (in the same dialog) hands the choice to the agent: each message is sent with
+**Auto** (on the same page) hands the choice to the agent: each message is sent with
 `auto_select: true`, and the backend attaches every enabled toolkit the user can use (not
 those still waiting for required credentials). The switches, the On and Off filters and the bulk
 buttons are greyed out, here and in the side panel. The user's own choice stays stored and comes
 back when Auto is switched off. The list is still sent, so a backend without auto mode falls back
 to it.
 
-The same dialog also lists **skills** (GET `/skills`, enabled ones only) and **subagents** (GET
+The same page also lists **skills** (GET `/skills`, enabled ones only) and **subagents** (GET
 `/subagents`; a backend without the route reads as none), with a type filter (Everything, Toolkits,
 Skills, Subagents). The search covers skill names, descriptions, the toolkits a skill uses and its
 file paths. A skill switch edits the same `skills` choice as the Skills panel, and applies from the
