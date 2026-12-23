@@ -4,6 +4,9 @@ import type {
 } from "@/services/useGetMcpServers";
 import { DEFAULT_MCP_SERVER_NAMES } from "./mcpServers";
 
+/** The Toolkits page, with FEATURE_TOOLKITS_BROWSER on (router.tsx). */
+export const TOOLKITS_PATH = "/toolkits";
+
 const isDefault = (server: McpServerPublic) =>
   DEFAULT_MCP_SERVER_NAMES.includes(server.name);
 

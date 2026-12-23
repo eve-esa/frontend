@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   faChevronDown,
   faChevronRight,
@@ -15,9 +16,8 @@ import { Button } from "@/components/ui/Button";
 import { useGetMcpServers } from "@/services/useGetMcpServers";
 import { SkillsList } from "./SkillsList";
 import { SharedToolkitsList } from "./SharedToolkitsList";
-import { enabledToolkits } from "@/utilities/toolkits";
+import { enabledToolkits, TOOLKITS_PATH } from "@/utilities/toolkits";
 import { TOOLKITS_BROWSER_ENABLED } from "@/utilities/features";
-import { ToolkitsBrowser } from "./ToolkitsBrowser";
 
 type SharedToolkitsProps = {
   onToggle: () => void;
@@ -36,7 +36,7 @@ export const SharedToolkits = ({ onToggle }: SharedToolkitsProps) => {
   } = useGetMcpServers();
   // Both sections start closed. Opening one closes the other.
   const [open, setOpen] = useState<Section | null>(null);
-  const [browserOpen, setBrowserOpen] = useState(false);
+  const navigate = useNavigate();
 
   // Same helper the sidebar entry uses to decide whether to exist at all, so the
   // two cannot disagree about what "empty" means.
@@ -60,9 +60,13 @@ export const SharedToolkits = ({ onToggle }: SharedToolkitsProps) => {
               <button
                 type="button"
                 data-testid="toolkits-open-browser"
-                aria-label="Open toolkits in full screen"
-                title="Open in full screen"
-                onClick={() => setBrowserOpen(true)}
+                aria-label="Open the Toolkits page"
+                title="Open the Toolkits page"
+                onClick={() => {
+                  // The page replaces the panel: it shows the same switches, with room.
+                  onToggle();
+                  navigate(TOOLKITS_PATH);
+                }}
                 className="cursor-pointer rounded-md p-1 text-primary-50 hover:bg-natural-700 transition-colors"
               >
                 <FontAwesomeIcon icon={faExpand} className="h-5 w-5" />
@@ -75,9 +79,6 @@ export const SharedToolkits = ({ onToggle }: SharedToolkitsProps) => {
             />
           </div>
         </div>
-        {TOOLKITS_BROWSER_ENABLED && (
-          <ToolkitsBrowser open={browserOpen} onOpenChange={setBrowserOpen} />
-        )}
         <div>
           <p className="text-sm 3xl:text-xl text-natural-200 font-['NotesESA'] leading-6 pt-2">
             MCP servers expose tools the assistant can call during a

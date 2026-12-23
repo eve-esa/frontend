@@ -6,12 +6,6 @@ import {
   faChevronRight,
   faMagnifyingGlass,
 } from "@fortawesome/free-solid-svg-icons";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/Dialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { ExpandablePlainText } from "@/components/ui/ExpandablePlainText";
@@ -36,11 +30,6 @@ type ToolsState = {
   isLoading: boolean;
   /** Set when the toolkit could not be reached: its tools are unknown, not absent. */
   error: string | null;
-};
-
-type ToolkitsBrowserProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
 };
 
 const toolName = (tool: McpTool) => tool.name?.trim() || "Unnamed tool";
@@ -78,12 +67,13 @@ const Highlight = ({ text, query }: { text: string; query: string }) => {
 };
 
 /**
- * Every toolkit as a card with its tools, in a near full screen dialog. The side
- * panel gets cramped past a handful of toolkits; this view has room for a grid,
- * a keyword search across toolkits and tools, and a detail page per toolkit.
- * The switches edit the same choice as the side panel (useMcpServerSelection).
+ * Every toolkit as a card with its tools: the body of the Toolkits page
+ * (`/toolkits`, pages/toolkits). The side panel gets cramped past a handful of
+ * toolkits; this view has room for a grid, a keyword search across toolkits and
+ * tools, and a detail view per toolkit. The switches edit the same choice as the
+ * side panel (useMcpServerSelection). It loads only while the page is open.
  */
-export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) => {
+export const ToolkitsBrowser = () => {
   const { data, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useGetMcpServers();
   const { isSelected, toggle, setMany } = useMcpServerSelection();
@@ -94,8 +84,8 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   // The browser searches the whole catalog, so it loads every page, not only
   // the ones the side panel scrolled to.
   useEffect(() => {
-    if (open && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [open, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const servers = enabledToolkits(data?.pages);
 
@@ -105,7 +95,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
       queryKey: [QUERY_KEYS.mcpServer, server.id],
       queryFn: async (): Promise<McpServerDetail> =>
         (await api.get(`/mcp-servers/${server.id}`)).data,
-      enabled: open && !!server.id,
+      enabled: !!server.id,
       staleTime: 5 * 60 * 1000,
     })),
   });
@@ -154,31 +144,23 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
     narrowed ? `${verb} ${count} shown` : `${verb} all`;
   const detail = servers.find((s) => s.name === detailName) ?? null;
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next) setDetailName(null);
-    onOpenChange(next);
-  };
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        data-testid="toolkits-browser"
-        className="flex h-[calc(100dvh-3rem)] w-[calc(100vw-3rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
-        // The search box takes focus instead of the first switch.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
+    <div data-testid="toolkits-browser" className="flex min-h-0 w-full flex-1 flex-col">
         <header className="flex-none border-b border-primary-400/60 px-6 pt-6 pb-5 md:px-10 md:pt-8">
           <p className="text-xs uppercase tracking-[0.2em] text-natural-200">
             Earth Virtual Expert
           </p>
-          <DialogTitle className="mt-2 text-2xl md:text-3xl font-semibold">
+          <h1
+            data-testid="toolkits-title"
+            className="mt-2 text-2xl md:text-3xl font-semibold text-natural-50"
+          >
             Toolkits
-          </DialogTitle>
-          <DialogDescription className="mt-2 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
             MCP servers expose tools the assistant can call during a
             conversation. Switch a toolkit on to include it when you send a
             prompt, or open it to read what each of its tools does.
-          </DialogDescription>
+          </p>
 
           <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-lg border border-primary-400/60 md:max-w-xl">
             <Stat value={servers.length} label="Toolkits" />
@@ -288,8 +270,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
             </>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </div>
   );
 };
 
