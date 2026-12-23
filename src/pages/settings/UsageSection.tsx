@@ -12,6 +12,7 @@ import {
 import { useTokenUsage, type TokenUsageResponse } from "@/services/useTokenUsage";
 import { CUSTOM_MODELS_ENABLED, STORAGE_QUOTA_ENABLED } from "@/utilities/features";
 import { formatBytes } from "@/utilities/formatBytes";
+import { remainingShareLabel, usedPercent, usedShareLabel } from "@/utilities/usageShare";
 import "@/utilities/dayjs";
 import { SettingsPanel, SettingsSection } from "./SettingsSection";
 
@@ -65,13 +66,7 @@ const Fact = ({
 
 const FACTS_CLASS = "m-0 grid grid-cols-2 gap-4 md:grid-cols-4";
 
-/** Used share as a whole percentage rounded down, so 99.5% never reads as full. */
-const usedPercent = (usage: TokenUsageResponse): number => {
-  const ratio =
-    usage.used_ratio ??
-    (usage.max_tokens ? usage.used_tokens / usage.max_tokens : 0);
-  return Math.min(100, Math.max(0, Math.floor(ratio * 100)));
-};
+
 
 /** The two period rows, left out when the API gives no period. */
 const PeriodFacts = ({ usage }: { usage: TokenUsageResponse }) => {
@@ -87,7 +82,7 @@ const PeriodFacts = ({ usage }: { usage: TokenUsageResponse }) => {
   );
 };
 
-const TokenBudget = () => {
+const PlanUsage = () => {
   const { data: usage, isLoading, isError, refetch } = useTokenUsage();
 
   let body: ReactNode;
@@ -97,7 +92,7 @@ const TokenBudget = () => {
     body = (
       <div className="flex flex-wrap items-center gap-3">
         <p role="alert" className={FIELD_ERROR_CLASS}>
-          Could not load your token usage.
+          Could not load your usage.
         </p>
         <Button
           variant="outline"
@@ -116,36 +111,23 @@ const TokenBudget = () => {
           Unlimited
         </p>
         <dl className={`${FACTS_CLASS} mt-4`}>
-          <Fact
-            label="Used this period"
-            value={NUMBER.format(usage.used_tokens)}
-            testId="settings-usage-used"
-          />
           <PeriodFacts usage={usage} />
         </dl>
       </>
     );
   } else {
-    const percent = usedPercent(usage);
+    const percent = usedPercent(usage.used_ratio);
     body = (
       <>
         <p className={BIG_CLASS}>
           <span data-testid="settings-usage-used">
-            {NUMBER.format(usage.used_tokens)}
+            {usedShareLabel(usage.used_ratio)}
           </span>
-          <small className={BIG_UNIT_CLASS}>
-            of{" "}
-            <span data-testid="settings-usage-limit">
-              {usage.max_tokens === null
-                ? "Not available"
-                : NUMBER.format(usage.max_tokens)}
-            </span>{" "}
-            tokens used
-          </small>
+          <small className={BIG_UNIT_CLASS}> of your plan used</small>
         </p>
         <div
           role="progressbar"
-          aria-label="Tokens used"
+          aria-label="Plan used"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -160,18 +142,8 @@ const TokenBudget = () => {
         <dl className={FACTS_CLASS}>
           <Fact
             label="Remaining"
-            value={
-              usage.remaining_tokens === null
-                ? "Not available"
-                : NUMBER.format(usage.remaining_tokens)
-            }
+            value={remainingShareLabel(usage.used_ratio)}
             testId="settings-usage-remaining"
-          />
-          <Fact
-            label="Used"
-            value={
-              percent === 0 && usage.used_tokens > 0 ? "Under 1%" : `${percent}%`
-            }
           />
           <PeriodFacts usage={usage} />
         </dl>
@@ -181,7 +153,7 @@ const TokenBudget = () => {
 
   return (
     <SettingsPanel>
-      <h2 className="text-lg font-bold text-natural-50">Token budget</h2>
+      <h2 className="text-lg font-bold text-natural-50">Usage</h2>
       <p className="mt-1 mb-4 text-sm text-natural-200">
         Chats and API requests draw from the same budget.
         {CUSTOM_MODELS_ENABLED &&
@@ -380,18 +352,18 @@ const Activity = () => {
   );
 };
 
-/** What the account has used: the token budget of the period, storage, and the activity totals. */
+/** What the account has used: the share of the plan used this period, storage, and the activity totals. */
 export const UsageSection = () => (
   <SettingsSection
     id="usage"
     title="Usage"
     lead={
       STORAGE_QUOTA_ENABLED
-        ? "Your token budget for this period, your storage, and your activity since you joined."
-        : "Your token budget for this period and your activity since you joined."
+        ? "How much of your plan you have used this period, your storage, and your activity since you joined."
+        : "How much of your plan you have used this period, and your activity since you joined."
     }
   >
-    <TokenBudget />
+    <PlanUsage />
     {STORAGE_QUOTA_ENABLED && <StorageBudget />}
     <Activity />
   </SettingsSection>

@@ -101,7 +101,7 @@ export const ApiKeySecretReveal = ({ apiKey, onDone }: ApiKeySecretRevealProps) 
           className="rounded-md border border-danger-100/60 bg-danger-100/10 p-3 text-sm text-danger-100"
         >
           This is the only time the full key is shown. Store it somewhere safe:
-          anyone with it can call EVE as you and use your token budget. If you
+          anyone with it can call EVE as you and use up your plan. If you
           lose it, delete it and create a new one.
         </p>
       </div>

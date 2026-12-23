@@ -238,9 +238,6 @@ describe("the token wheel", () => {
   const usage: TokenUsageResponse = {
     unlimited: false,
     rate_limit_group: "free",
-    used_tokens: 250,
-    max_tokens: 1000,
-    remaining_tokens: 750,
     used_ratio: 0.25,
     remaining_ratio: 0.75,
     period_start: null,
@@ -274,16 +271,17 @@ describe("the token wheel", () => {
     const { wheel, tooltip } = await hoverWheel();
 
     expect(tooltip).toContain("Using external LLM provider");
-    expect(tooltip).not.toContain("tokens used");
+    expect(tooltip).not.toContain("of your plan used");
     expect(wheel.getAttribute("aria-label")).toBe("Using external LLM provider");
     expect(wheel.querySelectorAll("circle")).toHaveLength(1);
   });
 
-  it("shows the token budget for a platform model", async () => {
+  it("shows the share of the plan used for a platform model", async () => {
     await mount({}, CUSTOM, { stored: JSON.stringify({ type: "platform", id: "eve-instruct" }) });
     const { wheel, tooltip } = await hoverWheel();
 
-    expect(tooltip).toContain("tokens used");
+    expect(tooltip).toContain("25% of your plan used");
+    expect(tooltip).not.toContain("token");
     expect(wheel.querySelectorAll("circle")).toHaveLength(2);
   });
 });

@@ -235,7 +235,7 @@ export const SANDBOX_EXPLORER_ENABLED = isEnabled("FEATURE_SANDBOX_EXPLORER", fa
 export const SETTINGS_PAGE_ENABLED = isEnabled("FEATURE_SETTINGS_PAGE", false);
 
 /**
- * The Usage section of the Settings page: the token budget of the period and the message and
+ * The Usage section of the Settings page: the share of the plan used this period and the message and
  * CO2eq totals. Read only with the Settings page on. Off, the section is not listed and CO2eq
  * stays in the user menu.
  *
