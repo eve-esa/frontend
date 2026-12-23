@@ -1,5 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { faChevronDown, faChevronRight, faTimes } from "@fortawesome/free-solid-svg-icons";
+import { useNavigate } from "react-router-dom";
+import {
+  faChevronDown,
+  faChevronRight,
+  faExpand,
+  faTimes,
+} from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   Collapsible,
@@ -10,7 +16,8 @@ import { Button } from "@/components/ui/Button";
 import { useGetMcpServers } from "@/services/useGetMcpServers";
 import { SkillsList } from "./SkillsList";
 import { SharedToolkitsList } from "./SharedToolkitsList";
-import { enabledToolkits } from "@/utilities/toolkits";
+import { enabledToolkits, TOOLKITS_PATH } from "@/utilities/toolkits";
+import { TOOLKITS_BROWSER_ENABLED } from "@/utilities/features";
 
 type SharedToolkitsProps = {
   onToggle: () => void;
@@ -29,6 +36,7 @@ export const SharedToolkits = ({ onToggle }: SharedToolkitsProps) => {
   } = useGetMcpServers();
   // Both sections start closed. Opening one closes the other.
   const [open, setOpen] = useState<Section | null>(null);
+  const navigate = useNavigate();
 
   // Same helper the sidebar entry uses to decide whether to exist at all, so the
   // two cannot disagree about what "empty" means.
@@ -47,11 +55,29 @@ export const SharedToolkits = ({ onToggle }: SharedToolkitsProps) => {
           <h2 className="text-lg 3xl:text-3xl text-natural-50 ">
             Shared toolkits
           </h2>
-          <FontAwesomeIcon
-            icon={faTimes}
-            onClick={onToggle}
-            className="text-primary-50 h-6 hover:bg-natural-700 rounded-md transition-colors cursor-pointer"
-          />
+          <div className="flex items-center gap-3">
+            {TOOLKITS_BROWSER_ENABLED && (
+              <button
+                type="button"
+                data-testid="toolkits-open-browser"
+                aria-label="Open the Toolkits page"
+                title="Open the Toolkits page"
+                onClick={() => {
+                  // The page replaces the panel: it shows the same switches, with room.
+                  onToggle();
+                  navigate(TOOLKITS_PATH);
+                }}
+                className="cursor-pointer rounded-md p-1 text-primary-50 hover:bg-natural-700 transition-colors"
+              >
+                <FontAwesomeIcon icon={faExpand} className="h-5 w-5" />
+              </button>
+            )}
+            <FontAwesomeIcon
+              icon={faTimes}
+              onClick={onToggle}
+              className="text-primary-50 h-6 hover:bg-natural-700 rounded-md transition-colors cursor-pointer"
+            />
+          </div>
         </div>
         <div>
           <p className="text-sm 3xl:text-xl text-natural-200 font-['NotesESA'] leading-6 pt-2">

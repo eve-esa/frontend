@@ -1,12 +1,8 @@
-import { useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import useInfinityLoading from "@/hooks/useInfinityLoading";
 import type { McpServerPublic } from "@/services/useGetMcpServers";
-import {
-  getStoredMcpServerNames,
-  toggleMcpServerSelection,
-} from "@/utilities/mcpServers";
+import { useMcpServerSelection } from "@/hooks/useMcpServerSelection";
 import { McpAttributionButton } from "./McpServerAttribution";
 import { McpServerTools } from "./McpServerTools";
 import { isBlockedByCredentials } from "@/utilities/toolkitCredentials";
@@ -31,16 +27,12 @@ export const SharedToolkitsList = ({
     fetchFunction: fetchNextPage,
     dependencies: [hasNextPage],
   });
-  // The toggles here are the only place MCP servers get selected. They write
+  // The toggles here and in the toolkits browser are where MCP servers get selected. They write
   // to the shared `mcp_servers` storage (utilities/mcpServers.ts), which is
   // what useSendRequest reads to fill `public_mcp_servers`. With nothing stored
-  // the default applies, so eve_retrieval starts switched on.
-  const [selectedServers, setSelectedServers] = useState<string[]>(() =>
-    getStoredMcpServerNames(),
-  );
-  const isSelected = (name: string) => selectedServers.includes(name);
-  const toggleServer = (name: string) =>
-    setSelectedServers((prev) => toggleMcpServerSelection(prev, name));
+  // the default applies, so eve_retrieval starts switched on. The toolkits
+  // browser edits the same choice, and the hook keeps both in step.
+  const { isSelected, toggle: toggleServer } = useMcpServerSelection();
 
   if (isLoading) {
     return (

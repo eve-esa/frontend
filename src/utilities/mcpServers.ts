@@ -1,5 +1,6 @@
 import { TOOLKITS_ENABLED } from "./features";
 import { LOCAL_STORAGE_MCP_SERVERS } from "./localStorage";
+import { setStoredStringArray } from "./storedStringArray";
 
 // The knowledge base search. On until the user switches it off: without it the
 // agent answers with no sources.
@@ -41,6 +42,23 @@ export function getSelectedMcpServerNames(): string[] {
   return getStoredMcpServerNames().filter((name) => !blockedNames.has(name));
 }
 
+/**
+ * Switches several toolkits on or off at once (the browser's Enable all / Disable all). Keeps the
+ * order of names already chosen and leaves every name not in `names` as it was.
+ */
+export function setMcpServersSelected(
+  currentNames: string[],
+  names: string[],
+  selected: boolean,
+): string[] {
+  const newNames = selected
+    ? [...currentNames, ...names.filter((name) => !currentNames.includes(name))]
+    : currentNames.filter((name) => !names.includes(name));
+
+  setStoredStringArray(LOCAL_STORAGE_MCP_SERVERS, newNames);
+  return newNames;
+}
+
 export function toggleMcpServerSelection(
   currentNames: string[],
   serverName: string,
@@ -49,6 +67,8 @@ export function toggleMcpServerSelection(
     ? currentNames.filter((name) => name !== serverName)
     : [...currentNames, serverName];
 
-  localStorage.setItem(LOCAL_STORAGE_MCP_SERVERS, JSON.stringify(newNames));
+  // Through the shared store so every open view of the switches (the side
+  // panel and the toolkits browser) sees the change at once.
+  setStoredStringArray(LOCAL_STORAGE_MCP_SERVERS, newNames);
   return newNames;
 }

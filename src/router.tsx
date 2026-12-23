@@ -7,7 +7,11 @@ import { routes } from "./utilities/routes";
 import { PrivateRoute } from "./route-guards/private-route/PrivateRoute";
 import { ChatLayout } from "./layouts/chat-layout/ChatLayout";
 import { RouteError } from "./components/RouteError";
-import { ARTIFACTS_ENABLED, SETTINGS_PAGE_ENABLED } from "./utilities/features";
+import {
+  ARTIFACTS_ENABLED,
+  SETTINGS_PAGE_ENABLED,
+  TOOLKITS_BROWSER_ENABLED,
+} from "./utilities/features";
 
 export const router = createBrowserRouter(
   createRoutesFromElements(
@@ -29,6 +33,9 @@ export const router = createBrowserRouter(
             </>
           )}
         </Route>
+        {/* Signed in, but outside the chat layout: the page fills the window.
+            Off, /toolkits falls through to Not found. */}
+        {TOOLKITS_BROWSER_ENABLED && <Route {...routes.TOOLKITS} />}
       </Route>
       {/* Outside PrivateRoute: the guard must never start a second sign-in
           while the code/state exchange on this route is in flight. */}

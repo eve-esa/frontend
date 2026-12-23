@@ -99,6 +99,7 @@ export const SidebarMenu = ({ isOpen, onNavigate }: SidebarMenuProps) => {
         <ToolkitsMenuBar
           isOpen={isOpen}
           className={`${baseStyles} ${layoutStyles} text-natural-50`}
+          onNavigate={onNavigate}
         />
       )}
 
