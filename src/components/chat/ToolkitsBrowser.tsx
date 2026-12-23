@@ -250,25 +250,25 @@ export const ToolkitsBrowser = () => {
           : servers.length + skills.length + subagents.length;
 
   return (
-    <div data-testid="toolkits-browser" className="flex min-h-0 w-full flex-1 flex-col">
-        <header className="flex-none border-b border-primary-400/60 px-6 pt-6 pb-5 md:px-10 md:pt-8">
-          <p className="text-xs uppercase tracking-[0.2em] text-natural-200">
-            Earth Virtual Expert
-          </p>
-          <h1
-            data-testid="toolkits-title"
-            className="mt-2 text-2xl md:text-3xl font-semibold text-natural-50"
-          >
-            Toolkits, skills and subagents
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
-            Toolkits (MCP servers) give the assistant tools to call, skills give it
-            step-by-step know-how for a task, and subagents take on parts of the
-            work. Switch toolkits and skills on to include them when you send a
-            prompt, or open any card to read more.
-          </p>
+    <div data-testid="toolkits-browser" className="flex w-full flex-1 flex-col">
+        {/* The page scrolls: this intro scrolls away, the toolbar below stays. */}
+        <header className="flex flex-col gap-3 px-6 pt-2 pb-4 md:px-10 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <h1
+              data-testid="toolkits-title"
+              className="text-2xl font-semibold text-natural-50"
+            >
+              Toolkits, skills and subagents
+            </h1>
+            <p className="mt-1 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
+              Toolkits (MCP servers) give the assistant tools to call, skills give it
+              step-by-step know-how for a task, and subagents take on parts of the
+              work. Switch toolkits and skills on to include them when you send a
+              prompt, or open any card to read more.
+            </p>
+          </div>
 
-          <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-lg border border-primary-400/60 md:max-w-3xl md:grid-cols-5">
+          <div className="grid w-fit flex-none grid-cols-3 overflow-hidden md:grid-cols-5 rounded-lg border border-primary-400/60">
             <Stat value={servers.length} label="Toolkits" />
             <Stat value={totalTools} label="Tools" />
             <Stat value={skills.length} label="Skills" />
@@ -278,8 +278,10 @@ export const ToolkitsBrowser = () => {
               label={auto ? "For the agent" : "Switched on"}
             />
           </div>
+        </header>
 
-          <div className="mt-5 flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="sticky top-0 z-10 border-b border-primary-400/60 bg-natural-900 px-6 py-3 md:px-10 in-data-[theme=light]:bg-(--color-chat-ground)">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <label className="relative flex-1">
               <FontAwesomeIcon
                 icon={faMagnifyingGlass}
@@ -293,7 +295,7 @@ export const ToolkitsBrowser = () => {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search toolkits, tools, skills and subagents…"
                 aria-label="Search toolkits, tools, skills and subagents"
-                className="h-12 w-full rounded-lg border border-control bg-primary-700 pr-4 pl-11 text-base text-natural-50 outline-none placeholder:text-natural-200/70 focus:border-focus"
+                className="h-11 w-full rounded-lg border border-control bg-primary-700 pr-4 pl-11 text-base text-natural-50 outline-none placeholder:text-natural-200/70 focus:border-focus"
               />
             </label>
             <div className="flex gap-2" role="tablist" aria-label="Filter">
@@ -322,7 +324,7 @@ export const ToolkitsBrowser = () => {
                 aria-pressed={auto}
                 onClick={() => setAuto(!auto)}
                 className={cn(
-                  "flex h-12 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors",
+                  "flex h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors",
                   auto
                     ? "border-success-200 bg-success-200 text-primary-900"
                     : "border-primary-400 text-natural-100 hover:bg-primary-700"
@@ -357,9 +359,9 @@ export const ToolkitsBrowser = () => {
               </button>
             ))}
           </div>
-        </header>
+        </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-10">
+        <div className="flex-1 px-6 py-6 md:px-10">
           {detailToolkit ? (
             <ToolkitDetail
               server={detailToolkit}
@@ -492,9 +494,9 @@ export const ToolkitsBrowser = () => {
 };
 
 const Stat = ({ value, label }: { value: number; label: string }) => (
-  <div className="border-r border-primary-400/60 px-4 py-3 last:border-r-0">
-    <strong className="block text-xl font-semibold text-natural-50">{value}</strong>
-    <span className="text-xs uppercase tracking-wider text-natural-200">{label}</span>
+  <div className="border-r border-primary-400/60 px-4 py-2 last:border-r-0">
+    <strong className="block text-lg font-semibold leading-tight text-natural-50">{value}</strong>
+    <span className="whitespace-nowrap text-[11px] uppercase tracking-wider text-natural-200">{label}</span>
   </div>
 );
 
@@ -518,7 +520,7 @@ const Chip = ({
     disabled={disabled}
     onClick={onClick}
     className={cn(
-      "flex h-12 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+      "flex h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40",
       active
         ? "border-success-200 bg-success-200/10 text-success-200"
         : "border-primary-400 text-natural-100 hover:bg-primary-700"

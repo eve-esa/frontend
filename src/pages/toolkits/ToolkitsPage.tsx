@@ -17,8 +17,8 @@ export const ToolkitsPage = () => {
   const goBack = () => (location.key === "default" ? navigate("/") : navigate(-1));
 
   return (
-    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-natural-900 in-data-[theme=light]:bg-(--color-chat-ground)">
-      <div className="flex flex-none items-center px-4 pt-4 md:px-8">
+    <div className="flex h-[100dvh] w-screen flex-col overflow-y-auto bg-natural-900 in-data-[theme=light]:bg-(--color-chat-ground)">
+      <div className="flex flex-none items-center px-4 pt-3 md:px-8">
         <button
           type="button"
           data-testid="toolkits-back"
@@ -29,7 +29,8 @@ export const ToolkitsPage = () => {
           Back
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">
+      {/* The page scrolls as a whole, so the browser's toolbar sticks to its top. */}
+      <div className="flex flex-1 flex-col">
         <ToolkitsBrowser />
       </div>
       {/* The chat layout mounts this; this page is outside it. */}
