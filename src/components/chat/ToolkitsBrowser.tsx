@@ -228,8 +228,9 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   const canDisable = !auto && (filteredToolkits.some(isOn) || filteredSkills.some(isSkillOn));
   const switchableShown = filteredToolkits.length + filteredSkills.length;
   const narrowed = switchableShown !== servers.length + skills.length;
-  const bulkLabel = (verb: string) =>
-    narrowed ? `${verb} ${switchableShown} shown` : `${verb} all`;
+  // The count is what the button switches: Enable skips toolkits blocked by credentials.
+  const bulkLabel = (verb: string, count: number) =>
+    narrowed ? `${verb} ${count} shown` : `${verb} all`;
   const setAllShown = (on: boolean) => {
     const toolkitNames = (on ? switchable : filteredToolkits).map((s) => s.name);
     if (toolkitNames.length) setMany(toolkitNames, on);
@@ -426,14 +427,14 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
                     disabled={!canEnable}
                     onClick={() => setAllShown(true)}
                   >
-                    {bulkLabel("Enable")}
+                    {bulkLabel("Enable", switchable.length + filteredSkills.length)}
                   </BulkButton>
                   <BulkButton
                     testId="toolkits-browser-disable-all"
                     disabled={!canDisable}
                     onClick={() => setAllShown(false)}
                   >
-                    {bulkLabel("Disable")}
+                    {bulkLabel("Disable", switchableShown)}
                   </BulkButton>
                 </div>
               </div>
