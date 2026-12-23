@@ -1,4 +1,15 @@
-import type { ApiError, ApiErrorDetail, ApiKey, ApiKeyStatus, CreateApiKeyBody } from "@/types";
+import type {
+  ApiError,
+  ApiErrorDetail,
+  ApiKey,
+  ApiKeyStatus,
+  ApiKeysUsageResponse,
+  ApiKeyUsage,
+  ApiKeyUsageCount,
+  ApiKeyUsageKind,
+  ApiKeyUsageRange,
+  CreateApiKeyBody,
+} from "@/types";
 
 // Fallback when GET /users/api-keys omits X-API-Key-Limit (an older backend,
 // or a header CORS has not exposed yet). Matches the backend default
@@ -103,6 +114,146 @@ export const expiryShort = (
 ): string => {
   if (status === "expired") return "Expired";
   return expiresAt ? formatDate(expiresAt) : "No expiry";
+};
+
+const COUNT = new Intl.NumberFormat("en-US");
+
+/** "5,400". */
+export const formatCount = (value: number): string => COUNT.format(value);
+
+export const USAGE_RANGES: { value: ApiKeyUsageRange; label: string }[] = [
+  { value: "period", label: "This budget period" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "custom", label: "Custom dates" },
+];
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RANGE_DAYS = 366;
+
+/** Local midnight of a YYYY-MM-DD date, or null. */
+const localMidnight = (value: string | undefined): Date | null => {
+  if (!value || !DATE.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getDate() === day ? date : null;
+};
+
+/**
+ * The API range of two dates in the user's time zone, both days included:
+ * from the first midnight to the midnight after the last day. Null when a
+ * date is missing, the order is wrong or the range is over 366 days.
+ */
+export const customRange = (
+  from: string | undefined,
+  to: string | undefined,
+): { start: string; end: string } | null => {
+  const start = localMidnight(from);
+  const last = localMidnight(to);
+  if (!start || !last || last < start) return null;
+  const end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  if (end.getTime() - start.getTime() > MAX_RANGE_DAYS * 24 * 3600 * 1000 + 3600 * 1000) {
+    return null;
+  }
+  return { start: start.toISOString(), end: end.toISOString() };
+};
+
+/** Why two dates make no range, or null when they do. */
+export const customRangeProblem = (from?: string, to?: string): string | null => {
+  if (!from || !to) return "Pick a start and an end date.";
+  if (customRange(from, to)) return null;
+  return (localMidnight(to) ?? 0) < (localMidnight(from) ?? 0)
+    ? "The end date is before the start date."
+    : "Pick a range of at most 366 days.";
+};
+
+/** "850 ms", "5.0 s", or "–" for a call recorded before durations were. */
+export const formatDuration = (ms: number | null): string => {
+  if (ms === null || ms === undefined) return "–";
+  return ms < 1000 ? `${COUNT.format(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+};
+
+const KIND_LABELS: Record<ApiKeyUsageKind, string> = {
+  models: "Models (/v1)",
+  chat: "Chat",
+  retrieve: "Document search",
+  toolkits: "Toolkits",
+  upload: "File uploads",
+};
+
+export const kindLabel = (kind: ApiKeyUsageKind): string => KIND_LABELS[kind] ?? kind;
+
+/** A CSV cell: quoted when needed, and a leading = + - @ made harmless for spreadsheets. */
+const csvCell = (value: string | number): string => {
+  let text = String(value);
+  if (typeof value === "string" && /^[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+export const toCsv = (rows: (string | number)[][]): string =>
+  rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
+/** Saves a file through a temporary link. */
+export const saveFile = (data: Blob, filename: string): void => {
+  const url = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+};
+
+/** The summary as one CSV: the range, then the totals by type, by model and by day. */
+export const usageSummaryCsv = (
+  usage: ApiKeysUsageResponse,
+  totals: ReturnType<typeof sumUsage>,
+): string =>
+  toCsv([
+    ["range", usagePeriodLabel(usage)],
+    [],
+    ["type", "requests", "tokens"],
+    ...totals.byKind.map(({ label, requests, tokens }) => [label, requests, tokens]),
+    ["Total", totals.requests, totals.tokens],
+    [],
+    ["model", "calls", "input_tokens", "output_tokens"],
+    ...(usage.by_model ?? []).map((m) => [m.model, m.calls, m.input_tokens, m.output_tokens]),
+    [],
+    ["date", "requests", "tokens"],
+    ...(usage.by_day ?? []).map((d) => [d.date, d.requests, d.tokens]),
+  ]);
+
+export const USAGE_KINDS: { kind: ApiKeyUsageKind; label: string }[] = (
+  ["models", "chat", "retrieve", "toolkits", "upload"] as const
+).map((kind) => ({ kind, label: kindLabel(kind) }));
+
+/** Totals of the given keys, all together and per kind, every kind listed even at 0. */
+export const sumUsage = (
+  keys: ApiKeyUsage[],
+): ApiKeyUsageCount & {
+  byKind: (ApiKeyUsageCount & { kind: ApiKeyUsageKind; label: string })[];
+} => ({
+  requests: keys.reduce((sum, key) => sum + key.requests, 0),
+  tokens: keys.reduce((sum, key) => sum + key.tokens, 0),
+  byKind: USAGE_KINDS.map(({ kind, label }) => ({
+    kind,
+    label,
+    requests: keys.reduce((sum, key) => sum + (key.by_kind[kind]?.requests ?? 0), 0),
+    tokens: keys.reduce((sum, key) => sum + (key.by_kind[kind]?.tokens ?? 0), 0),
+  })),
+});
+
+/** The range the usage covers, and when the budget resets. */
+export const usagePeriodLabel = (usage: ApiKeysUsageResponse): string => {
+  if (usage.days) return `Last ${usage.days} days`;
+  if (usage.range_end) {
+    const last = new Date(new Date(usage.range_end).getTime() - 1);
+    return `${formatDate(usage.period_start)} to ${formatDate(last.toISOString())}`;
+  }
+  return usage.period_end
+    ? `Since ${formatDate(usage.period_start)}, resets ${formatDate(usage.period_end)}`
+    : "Last 30 days (no budget period)";
 };
 
 /**

@@ -1,10 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "./axios";
 import { MUTATION_KEYS, QUERY_KEYS } from "./keys";
 import { CREATE_API_KEY_MUTATION_OPTIONS } from "./apiKeysMutationOptions";
-import { parseLimitHeader } from "@/utilities/apiKeys";
-import type { ApiError, ApiKey, CreateApiKeyBody, CreatedApiKey } from "@/types";
+import { customRange, parseLimitHeader, saveFile } from "@/utilities/apiKeys";
+import type {
+  ApiError,
+  ApiKey,
+  ApiKeysUsageResponse,
+  ApiKeyUsageFilters,
+  ApiKeyUsageKind,
+  ApiKeyUsageLogResponse,
+  ApiKeyUsageOutcome,
+  CreateApiKeyBody,
+  CreatedApiKey,
+} from "@/types";
 
 export type ApiKeysList = {
   keys: ApiKey[];
@@ -48,6 +64,84 @@ export const useListApiKeys = (enabled: boolean) =>
     enabled,
     staleTime: 0,
   });
+
+/** The query string of a usage request: the range, the key and model, and the time zone of the days. */
+export const usageParams = (filters: ApiKeyUsageFilters): Record<string, string | number> => {
+  const params: Record<string, string | number> = {
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  };
+  if (filters.range === "7" || filters.range === "30") params.days = Number(filters.range);
+  if (filters.range === "custom") {
+    const range = customRange(filters.from, filters.to);
+    if (range) Object.assign(params, range);
+  }
+  if (filters.keyId) params.key_id = filters.keyId;
+  if (filters.model) params.model = filters.model;
+  return params;
+};
+
+const fetchApiKeysUsage = async (filters: ApiKeyUsageFilters): Promise<ApiKeysUsageResponse> => {
+  const { data } = await api.get<ApiKeysUsageResponse>("/users/api-keys/usage", {
+    params: usageParams(filters),
+  });
+  return data;
+};
+
+/**
+ * Usage of the user's keys for the filters. Fetched on every opening, like the
+ * list. A custom range waits for two valid dates.
+ */
+export const useApiKeysUsage = (filters: ApiKeyUsageFilters = { range: "period" }) =>
+  useQuery({
+    queryKey: [QUERY_KEYS.apiKeysUsage, usageParams(filters)],
+    queryFn: () => fetchApiKeysUsage(filters),
+    enabled: filters.range !== "custom" || customRange(filters.from, filters.to) !== null,
+    staleTime: 0,
+    // The keys table keeps its usage columns while another range loads.
+    placeholderData: keepPreviousData,
+  });
+
+export type UsageLogFilters = { kind?: ApiKeyUsageKind; outcome?: ApiKeyUsageOutcome };
+
+const logParams = (filters: ApiKeyUsageFilters, log: UsageLogFilters) => {
+  // The log has no days to count: the time zone is the summary's.
+  const params = usageParams(filters);
+  delete params.tz;
+  return {
+    ...params,
+    ...(log.kind ? { kind: log.kind } : {}),
+    ...(log.outcome ? { outcome: log.outcome } : {}),
+  };
+};
+
+/** The calls one by one, newest first, a page of 50 at a time. */
+export const useApiKeysUsageLog = (filters: ApiKeyUsageFilters, log: UsageLogFilters) =>
+  useInfiniteQuery({
+    queryKey: [QUERY_KEYS.apiKeysUsageLog, logParams(filters, log)],
+    queryFn: async ({ pageParam }) => {
+      const { data } = await api.get<ApiKeyUsageLogResponse>("/users/api-keys/usage/log", {
+        params: { ...logParams(filters, log), limit: 50, ...(pageParam ? { before: pageParam } : {}) },
+      });
+      return data;
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_before,
+    enabled: filters.range !== "custom" || customRange(filters.from, filters.to) !== null,
+    staleTime: 0,
+  });
+
+/** Downloads the filtered log as CSV, at most the newest 10,000 calls. Returns whether it was cut. */
+export const downloadUsageLogCsv = async (
+  filters: ApiKeyUsageFilters,
+  log: UsageLogFilters,
+): Promise<boolean> => {
+  const response = await api.get<Blob>("/users/api-keys/usage/log.csv", {
+    params: logParams(filters, log),
+    responseType: "blob",
+  });
+  saveFile(response.data, "api-key-usage-log.csv");
+  return response.headers["x-truncated"] === "true";
+};
 
 export const useCreateApiKey = () => {
   const queryClient = useQueryClient();

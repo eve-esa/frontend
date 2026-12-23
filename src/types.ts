@@ -402,6 +402,73 @@ export type ApiKey = {
 // `mutation.data` (see the create mutation's secret-hygiene comment).
 export type CreatedApiKey = ApiKey & { token: string };
 
+// models: /v1, retrieve: document search, toolkits: /mcp.
+export type ApiKeyUsageKind = "models" | "chat" | "retrieve" | "toolkits" | "upload";
+
+export type ApiKeyUsageCount = { requests: number; tokens: number };
+
+export type ApiKeyUsage = ApiKeyUsageCount & {
+  id: string;
+  by_kind: Partial<Record<ApiKeyUsageKind, ApiKeyUsageCount>>;
+};
+
+// GET /users/api-keys/usage. Keys, days and models without calls are left out.
+// `period_end` is when the budget resets, null when the range is not the
+// budget period; `days` is 7 or 30 when the last days were asked for;
+// `range_end` is the end of a custom range.
+export type ApiKeysUsageResponse = {
+  period_start: string;
+  period_end: string | null;
+  days?: number | null;
+  range_end?: string | null;
+  keys: ApiKeyUsage[];
+  by_day?: (ApiKeyUsageCount & { date: string })[];
+  by_model?: ApiKeyUsageModel[];
+  models?: string[];
+};
+
+// The provider's counts for one model, over every model call of the keys' requests.
+export type ApiKeyUsageModel = {
+  model: string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+};
+
+// The range the usage covers: the budget period, the last 7 or 30 days, or two dates.
+export type ApiKeyUsageRange = "period" | "7" | "30" | "custom";
+
+// What the usage view shows. Dates are YYYY-MM-DD in the user's time zone,
+// both included; an empty key or model means all.
+export type ApiKeyUsageFilters = {
+  range: ApiKeyUsageRange;
+  from?: string;
+  to?: string;
+  keyId?: string;
+  model?: string;
+};
+
+export type ApiKeyUsageOutcome = "success" | "error";
+
+// One call of GET /users/api-keys/usage/log. Status and duration are null on
+// calls recorded before they were.
+export type ApiKeyUsageLogItem = {
+  id: string;
+  timestamp: string;
+  api_key_id: string | null;
+  kind: ApiKeyUsageKind;
+  detail: string | null;
+  tokens: number;
+  status_code: number | null;
+  outcome: ApiKeyUsageOutcome | "unknown" | null;
+  latency_ms: number | null;
+};
+
+export type ApiKeyUsageLogResponse = {
+  items: ApiKeyUsageLogItem[];
+  next_before: string | null;
+};
+
 // Body of POST /users/api-keys. Every field optional: an omitted name gets
 // a generated one server side, and an omitted `expires_in_days` gets the
 // server default (90 days) rather than "never" (only an explicit `null`

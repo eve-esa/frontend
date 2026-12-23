@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { ApiKeyRow } from "./ApiKeyRow";
-import type { ApiKey } from "@/types";
+import type { ApiKey, ApiKeysUsageResponse } from "@/types";
 
 type ApiKeysListProps = {
   keys: ApiKey[];
@@ -17,6 +17,8 @@ type ApiKeysListProps = {
   createButtonRef?: Ref<HTMLButtonElement>;
   /** The dialog and the Settings page keep their own create button test id. */
   createTestId: string;
+  /** Usage per key; with it the table gets Requests and Tokens columns. */
+  usage?: ApiKeysUsageResponse;
   /** Rendered last inside the loaded state, under the table. */
   children?: ReactNode;
 };
@@ -37,6 +39,7 @@ export const ApiKeysList = ({
   onDelete,
   createButtonRef,
   createTestId,
+  usage,
   children,
 }: ApiKeysListProps) => (
   <>
@@ -100,6 +103,22 @@ export const ApiKeysList = ({
                     Last used
                   </th>
                   <th scope="col" className="hidden w-24 pb-2 pr-2 font-medium sm:table-cell">Expires</th>
+                  {usage && (
+                    <>
+                      <th
+                        scope="col"
+                        className="hidden w-24 pb-2 pr-3 text-right font-medium lg:table-cell"
+                      >
+                        Requests
+                      </th>
+                      <th
+                        scope="col"
+                        className="hidden w-24 pb-2 pr-3 text-right font-medium lg:table-cell"
+                      >
+                        Tokens
+                      </th>
+                    </>
+                  )}
                   <th scope="col" className="w-10 pb-2">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -107,7 +126,12 @@ export const ApiKeysList = ({
               </thead>
               <tbody>
                 {keys.map((key) => (
-                  <ApiKeyRow key={key.id} apiKey={key} onDelete={onDelete} />
+                  <ApiKeyRow
+                    key={key.id}
+                    apiKey={key}
+                    onDelete={onDelete}
+                    usage={usage ? (usage.keys.find((entry) => entry.id === key.id) ?? null) : undefined}
+                  />
                 ))}
               </tbody>
             </table>
