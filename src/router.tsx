@@ -24,8 +24,6 @@ export const router = createBrowserRouter(
               Not found. Artifact links inside old messages go through the
               API, not this route, so they keep working. */}
           {ARTIFACTS_ENABLED && <Route {...routes.ARTIFACTS} />}
-          {/* Off, /toolkits falls through to Not found. */}
-          {TOOLKITS_BROWSER_ENABLED && <Route {...routes.TOOLKITS} />}
           <Route {...routes.ONBOARDING} />
           {/* Off, /settings falls through to Not found. */}
           {SETTINGS_PAGE_ENABLED && (
@@ -35,6 +33,9 @@ export const router = createBrowserRouter(
             </>
           )}
         </Route>
+        {/* Signed in, but outside the chat layout: the page fills the window.
+            Off, /toolkits falls through to Not found. */}
+        {TOOLKITS_BROWSER_ENABLED && <Route {...routes.TOOLKITS} />}
       </Route>
       {/* Outside PrivateRoute: the guard must never start a second sign-in
           while the code/state exchange on this route is in flight. */}
