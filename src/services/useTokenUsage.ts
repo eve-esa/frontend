@@ -2,12 +2,14 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import api from "./axios";
 import { QUERY_KEYS } from "./keys";
 
+/**
+ * The plan's model budget for the current period. The budget is money and is
+ * never sent: only the share used. The API still sends `used_tokens`,
+ * `max_tokens` and `remaining_tokens` as null for one release; they are not read.
+ */
 export type TokenUsageResponse = {
   unlimited: boolean;
   rate_limit_group: string;
-  used_tokens: number;
-  max_tokens: number | null;
-  remaining_tokens: number | null;
   used_ratio: number | null;
   remaining_ratio: number | null;
   period_start: string | null;

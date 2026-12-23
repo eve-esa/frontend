@@ -34,9 +34,6 @@ import { UsageSection } from "./UsageSection";
 const limited: TokenUsageResponse = {
   unlimited: false,
   rate_limit_group: "free",
-  used_tokens: 128400,
-  max_tokens: 500000,
-  remaining_tokens: 371600,
   used_ratio: 0.2568,
   remaining_ratio: 0.7432,
   period_start: "2026-11-01T00:00:00",
@@ -102,18 +99,15 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("UsageSection token budget", () => {
-  it("shows used, limit, remaining and the reset date with a bar", () => {
+describe("UsageSection plan usage", () => {
+  it("shows the share used, the share left and the reset date with a bar", () => {
     render(<UsageSection />);
-    expect(screen.getByTestId("settings-usage-used").textContent).toBe(
-      "128,400"
-    );
-    expect(screen.getByTestId("settings-usage-limit").textContent).toBe(
-      "500,000"
-    );
+    expect(screen.getByTestId("settings-usage-used").textContent).toBe("25%");
+    expect(screen.getByText("of your plan used")).toBeTruthy();
     expect(screen.getByTestId("settings-usage-remaining").textContent).toBe(
-      "371,600"
+      "75%"
     );
+    expect(screen.queryByText(/tokens/)).toBeNull();
     expect(screen.getByTestId("settings-usage-reset").textContent).toMatch(
       /1 December 2026 UTC/
     );
@@ -127,8 +121,6 @@ describe("UsageSection token budget", () => {
       ok({
         ...limited,
         unlimited: true,
-        max_tokens: null,
-        remaining_tokens: null,
         used_ratio: null,
         remaining_ratio: null,
       })
@@ -143,14 +135,12 @@ describe("UsageSection token budget", () => {
   });
 });
 
-describe("UsageSection token budget edges", () => {
+describe("UsageSection plan usage edges", () => {
   it("hides the period rows when the API returns no period", () => {
     tokenUsage.mockReturnValue(
       ok({
         ...limited,
         unlimited: true,
-        max_tokens: null,
-        remaining_tokens: null,
         used_ratio: null,
         remaining_ratio: null,
         period_start: null,
@@ -165,20 +155,23 @@ describe("UsageSection token budget edges", () => {
 
   it("never rounds a nearly used budget up to full", () => {
     tokenUsage.mockReturnValue(
-      ok({ ...limited, used_tokens: 497500, used_ratio: 0.995 })
+      ok({ ...limited, used_ratio: 0.995, remaining_ratio: 0.005 })
     );
     render(<UsageSection />);
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
       "99"
     );
+    expect(screen.getByTestId("settings-usage-remaining").textContent).toBe("1%");
   });
 
   it("says Under 1% for a small real use", () => {
     tokenUsage.mockReturnValue(
-      ok({ ...limited, used_tokens: 1200, used_ratio: 0.0024 })
+      ok({ ...limited, used_ratio: 0.0024, remaining_ratio: 0.9976 })
     );
     render(<UsageSection />);
-    expect(screen.getByText("Under 1%")).toBeTruthy();
+    expect(screen.getByTestId("settings-usage-used").textContent).toBe("Under 1%");
+    // Not 100%: something is used, so the share left is under 100.
+    expect(screen.getByTestId("settings-usage-remaining").textContent).toBe("99%");
   });
 });
 

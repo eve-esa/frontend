@@ -296,7 +296,7 @@ export const reportBugErrorMessage = (error: ApiError): string => {
       ? (detail as { code?: unknown }).code
       : data?.code;
   // Any 429 here is the report throttle: the generic 429 text is about the
-  // token budget, which a bug report does not spend.
+  // plan's usage limit, which a bug report does not spend.
   if (
     code === BUG_REPORT_RATE_LIMITED_CODE ||
     error?.response?.status === 429

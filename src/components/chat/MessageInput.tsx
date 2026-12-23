@@ -107,6 +107,7 @@ import {
 } from "@/services/serviceBusy";
 import { ComposerBusyNotice } from "./ComposerBusyNotice";
 import { ComposerStorageNotice } from "./ComposerStorageNotice";
+import { usedShareLabel } from "@/utilities/usageShare";
 import {
   releaseSentAttachments,
   restoreSentAttachments,
@@ -655,22 +656,19 @@ export const MessageInput = ({
   const tokenUsageTooltip = usesExternalProvider ? (
     <>Using external LLM provider</>
   ) : tokenUsagePending ? (
-    <>Loading token usage…</>
+    <>Loading usage…</>
   ) : tokenUsageError ? (
-    <>Could not load token usage.</>
+    <>Could not load usage.</>
   ) : tokenUsage ? (
     tokenUsage.unlimited ? (
-      <>No fixed token limit for this window.</>
-    ) : tokenUsage.max_tokens != null ? (
-      <>
-        {tokenUsage.used_tokens.toLocaleString()} /{" "}
-        {tokenUsage.max_tokens.toLocaleString()} tokens used
-      </>
+      <>No usage limit for this period.</>
+    ) : tokenUsage.used_ratio != null ? (
+      <>{usedShareLabel(tokenUsage.used_ratio)} of your plan used</>
     ) : (
-      <>Token usage.</>
+      <>Usage.</>
     )
   ) : (
-    <>Token usage</>
+    <>Usage</>
   );
 
   const tokenRing = (
@@ -684,7 +682,7 @@ export const MessageInput = ({
         aria-label={
           usesExternalProvider
             ? "Using external LLM provider"
-            : "Token usage for this billing period"
+            : "Plan usage for this billing period"
         }
         data-testid="composer-token-usage"
       >

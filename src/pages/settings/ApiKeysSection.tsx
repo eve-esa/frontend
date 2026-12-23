@@ -148,7 +148,7 @@ export const ApiKeysSection = () => {
     <SettingsSection
       id="api-keys"
       title="API keys"
-      lead="Use API keys to call EVE from your own scripts and tools. Requests made with a key count toward your monthly token budget, the same budget your chats use."
+      lead="Use API keys to call EVE from your own scripts and tools. Requests made with a key count toward your plan's usage, the same usage your chats count toward."
     >
       <div className="flex flex-col gap-4">
         <SettingsPanel>

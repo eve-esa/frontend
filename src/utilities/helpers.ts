@@ -141,7 +141,7 @@ export const handleApiError = (error: ApiError) => {
   // as the API key create throttle or the active-key cap. It must be checked
   // before the generic 429 case below, because the throttle is itself a 429
   // and would otherwise be shadowed by the free-credits copy meant for the
-  // token budget.
+  // usage limit of the plan.
   if (detail && typeof detail === "object" && !Array.isArray(detail) && detail.message) {
     return detail.message;
   }

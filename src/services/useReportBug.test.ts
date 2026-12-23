@@ -457,7 +457,7 @@ describe("reportBugErrorMessage", () => {
     expect(message).toContain("5 bug reports in the last hour");
   });
 
-  it("never shows the token budget text for a 429", () => {
+  it("never shows the usage limit text for a 429", () => {
     const message = reportBugErrorMessage(apiError(429, { detail: "slow down" }));
     expect(message).not.toContain("credits");
   });
