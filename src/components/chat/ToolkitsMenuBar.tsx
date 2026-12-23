@@ -22,6 +22,7 @@ import { isBlockedByCredentials } from "@/utilities/toolkitCredentials";
 import {
   enabledToolkits,
   shouldShowToolkitsEntry,
+  TOOLKITS_PAGE_LABEL,
   TOOLKITS_PATH,
 } from "@/utilities/toolkits";
 import { TOOLKITS_BROWSER_ENABLED } from "@/utilities/features";
@@ -76,6 +77,39 @@ export const ToolkitsMenuBar = ({
     return null;
   }
 
+  // With the page on, the entry opens it directly: the side panel shows the same
+  // switches, so a menu offering both would list one thing twice.
+  if (TOOLKITS_BROWSER_ENABLED) {
+    const pageEntry = (
+      <button
+        type="button"
+        data-testid="sidebar-toolkits"
+        aria-label={TOOLKITS_PAGE_LABEL}
+        onClick={() => {
+          navigate(TOOLKITS_PATH);
+          onNavigate?.();
+        }}
+        className={className}
+      >
+        <FontAwesomeIcon icon={faScrewdriverWrench} className="w-4 h-4" />
+        {isOpen && (
+          <span className="text-lg truncate tracking-wider min-w-0 text-left">
+            <span className="whitespace-nowrap mt-[2px] overflow-hidden text-ellipsis text-md">
+              {TOOLKITS_PAGE_LABEL}
+            </span>
+          </span>
+        )}
+      </button>
+    );
+    return isOpen ? (
+      pageEntry
+    ) : (
+      <Tooltip side="right" disableClick={true} content={<>{TOOLKITS_PAGE_LABEL}</>}>
+        <div className="inline-block w-full">{pageEntry}</div>
+      </Tooltip>
+    );
+  }
+
   const triggerContent = (
     <MenubarTrigger
       data-testid="sidebar-toolkits"
@@ -127,17 +161,6 @@ export const ToolkitsMenuBar = ({
             closedByPointer.current = false;
           }}
         >
-          {TOOLKITS_BROWSER_ENABLED && (
-            <MenubarItem
-              data-testid="sidebar-toolkits-browse"
-              onClick={() => {
-                navigate(TOOLKITS_PATH);
-                onNavigate?.();
-              }}
-            >
-              <span>Browse all toolkits</span>
-            </MenubarItem>
-          )}
           <MenubarItem
             data-testid="sidebar-toolkits-shared"
             onClick={() => openDynamicSidebar({ type: "toolkits" })}

@@ -269,8 +269,8 @@ export const TOOLKIT_CREDENTIALS_ENABLED = isEnabled("FEATURE_TOOLKIT_CREDENTIAL
 /**
  * The Toolkits page (`/toolkits`): lists every toolkit as a card with its
  * tools, searchable by keyword across toolkit and tool names and descriptions, with the same
- * on/off switch as the side panel. Opened from the Toolkits menu and from the side panel header.
- * Off, only the side panel exists. Needs FEATURE_TOOLKITS too.
+ * on/off switch as the side panel. On, the sidebar entry reads "Plugins" and opens the page directly,
+ * without the menu and its Shared toolkits panel. Off, only the side panel exists. Needs FEATURE_TOOLKITS too.
  *
  * Default off: a new capability ships off in production and on where an environment opts in.
  */
