@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { LOCAL_STORAGE_MCP_SERVERS } from "@/utilities/localStorage";
+import {
+  LOCAL_STORAGE_MCP_SERVERS,
+  LOCAL_STORAGE_MCP_SERVERS_AUTO,
+} from "@/utilities/localStorage";
 import {
   getStoredMcpServerNames,
+  isMcpAutoMode,
+  setMcpAutoMode,
   setMcpServersSelected,
   toggleMcpServerSelection,
 } from "@/utilities/mcpServers";
@@ -42,4 +47,16 @@ export const useMcpServerSelection = () => {
   );
 
   return { selected, isSelected, toggle, setMany };
+};
+
+/** Auto mode (utilities/mcpServers), shared by the toolkits browser and the side panel. */
+export const useMcpAutoMode = () => {
+  const raw = useSyncExternalStore(
+    (onChange) =>
+      subscribeStoredStringArray(LOCAL_STORAGE_MCP_SERVERS_AUTO, onChange),
+    () => getStoredStringArrayRaw(LOCAL_STORAGE_MCP_SERVERS_AUTO),
+    () => "",
+  );
+  const auto = useMemo(() => isMcpAutoMode(), [raw]);
+  return { auto, setAuto: setMcpAutoMode };
 };

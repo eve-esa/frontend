@@ -51,9 +51,11 @@ export const getSkills = async ({
 
 export const useGetSkills = ({
   limit = 20,
-}: Omit<GetSkillsParams, "page"> = {}) => {
+  enabled = true,
+}: Omit<GetSkillsParams, "page"> & { enabled?: boolean } = {}) => {
   return useInfiniteQuery({
     queryKey: [QUERY_KEYS.skills, limit],
+    enabled,
     queryFn: ({ pageParam }) =>
       getSkills({
         limit,

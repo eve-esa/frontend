@@ -14,7 +14,10 @@ import { Tooltip } from "../ui/Tooltip";
 import { useTour } from "@/components/onboarding/TourContext";
 import { cn } from "@/lib/utils";
 import { useGetMcpServers } from "@/services/useGetMcpServers";
-import { setBlockedMcpServerNames } from "@/utilities/mcpServers";
+import {
+  setBlockedMcpServerNames,
+  setKnownMcpServerNames,
+} from "@/utilities/mcpServers";
 import { isBlockedByCredentials } from "@/utilities/toolkitCredentials";
 import {
   enabledToolkits,
@@ -48,6 +51,7 @@ export const ToolkitsMenuBar = ({
   // not sent with a turn. Runs before the early return below, this entry is always mounted.
   const pages = data?.pages;
   useEffect(() => {
+    setKnownMcpServerNames(enabledToolkits(pages).map((server) => server.name));
     setBlockedMcpServerNames(
       enabledToolkits(pages)
         .filter(isBlockedByCredentials)

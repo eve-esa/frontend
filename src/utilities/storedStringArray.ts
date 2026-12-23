@@ -32,6 +32,13 @@ export const setStoredStringArray = (key: string, values: string[]): void => {
   notifyStoredStringArrayListeners(key);
 };
 
+/** Writes a plain string (null removes it) and tells the same subscribers. */
+export const setStoredRaw = (key: string, value: string | null): void => {
+  if (value === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, value);
+  notifyStoredStringArrayListeners(key);
+};
+
 export const subscribeStoredStringArray = (
   key: string,
   listener: StoredStringArrayListener,

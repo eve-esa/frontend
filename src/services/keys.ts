@@ -26,6 +26,7 @@ export const QUERY_KEYS = {
   mcpServers: "mcpServers",
   mcpServer: "mcpServer",
   skills: "skills",
+  subagents: "subagents",
   myCollections: "myCollections",
   conversationsList: "conversationsList",
   conversation: "conversation",

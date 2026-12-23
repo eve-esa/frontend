@@ -41,6 +41,45 @@ vi.mock("@/services/useGetMcpServers", () => ({
   }),
 }));
 
+const skill = (name: string, description: string, requires: string[], enabled = true) => ({
+  id: `skill-${name}`,
+  timestamp: "",
+  name,
+  description,
+  enabled,
+  requires_mcp_servers: requires,
+  files: [{ path: "SKILL.md", size: 100 }],
+  created_at: "",
+  updated_at: "",
+  deleted_at: null,
+});
+
+vi.mock("@/services/useGetSkills", () => ({
+  useGetSkills: () => ({
+    data: {
+      pages: [
+        {
+          data: [
+            skill("example-report", "Write a wildfire report", ["effis", "geocode"]),
+            skill("example-brief", "Summarise drought conditions", ["climate_risk"]),
+            skill("old-skill", "Switched off by an operator", [], false),
+          ],
+          meta: {},
+        },
+      ],
+    },
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: () => undefined,
+  }),
+}));
+
+vi.mock("@/services/useGetSubagents", () => ({
+  useGetSubagents: () => ({
+    data: [{ name: "general-purpose", description: "Researches complex questions" }],
+  }),
+}));
+
 vi.mock("@/services/axios", () => ({
   default: {
     get: (url: string) => {
@@ -132,5 +171,75 @@ describe("ToolkitsBrowser", () => {
     );
     fireEvent.click(screen.getByTestId("toolkits-browser-disable-all"));
     expect(getSelectedMcpServerNames()).toEqual(["eve_retrieval", "effis"]);
+  });
+
+  it("greys out the switches in auto mode and keeps the user's choice", async () => {
+    await renderBrowser();
+    const { getSelectedMcpServerNames, isMcpAutoMode } = await import(
+      "@/utilities/mcpServers"
+    );
+    const before = getSelectedMcpServerNames();
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-auto"));
+    expect(isMcpAutoMode()).toBe(true);
+    expect(screen.getByTestId("toolkits-browser-auto-note")).toBeTruthy();
+    expect(
+      (screen.getByTestId("toolkits-browser-switch-geocode") as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(
+      (screen.getByTestId("toolkits-browser-enable-all") as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(getSelectedMcpServerNames()).toEqual(before);
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-auto"));
+    expect(isMcpAutoMode()).toBe(false);
+    expect(
+      (screen.getByTestId("toolkits-browser-switch-geocode") as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
+  it("explains Auto in a tooltip", async () => {
+    // jsdom has no ResizeObserver, which the tooltip uses to place itself.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+    );
+    await renderBrowser();
+    fireEvent.focus(screen.getByTestId("toolkits-browser-auto"));
+    expect((await screen.findByRole("tooltip")).textContent).toContain("EVE picks the toolkits");
+  });
+
+  it("lists skills and subagents beside toolkits and filters by type", async () => {
+    await renderBrowser();
+    expect(screen.getAllByTestId("toolkits-browser-skill-card")).toHaveLength(2);
+    expect(screen.getAllByTestId("toolkits-browser-subagent-card")).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-kind-skills"));
+    expect(screen.queryAllByTestId("toolkits-browser-card")).toHaveLength(0);
+    expect(screen.getAllByTestId("toolkits-browser-skill-card")).toHaveLength(2);
+    expect(screen.queryAllByTestId("toolkits-browser-subagent-card")).toHaveLength(0);
+
+    // A search reaches the toolkits a skill uses.
+    fireEvent.change(screen.getByTestId("toolkits-browser-search"), {
+      target: { value: "climate_risk" },
+    });
+    expect(screen.getAllByTestId("toolkits-browser-skill-card")).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("toolkits-browser-skill-switch-example-brief"));
+    const { getSelectedSkillNames } = await import("@/utilities/skills");
+    expect(getSelectedSkillNames()).toEqual(["example-brief"]);
+  });
+
+  it("greys out skills in auto mode too", async () => {
+    await renderBrowser();
+    fireEvent.click(screen.getByTestId("toolkits-browser-auto"));
+    expect(
+      (screen.getByTestId("toolkits-browser-skill-switch-example-report") as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
   });
 });
