@@ -820,13 +820,12 @@ export const MessageInput = ({
         onClick={(e) => {
           if (e.detail === 0) openDynamicSidebar({ type: "settings" });
         }}
-        className={cn(buttons.quietWide, "settings-button-tour")}
+        className={cn(buttons.quiet, "settings-button-tour")}
         data-tour="settings-button"
         data-testid="composer-settings"
         aria-label="Control Panel"
       >
         <FontAwesomeIcon icon={faSliders} className="size-4" />
-        {MOBILE_COMPOSER_ENABLED && <span>Control Panel</span>}
       </Button>
     </Tooltip>
   );
