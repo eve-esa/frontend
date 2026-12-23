@@ -71,6 +71,10 @@ const stac = (n: number, at: number[]) =>
   });
 
 // Streamdown loads mermaid only for a diagram; none here, but the module is mocked as in its own tests.
+// Copy BibTeX asks the backend for the DOI record; each test says what it answers.
+const apiGet = vi.fn();
+vi.mock("@/services/axios", () => ({ default: { get: (...args: unknown[]) => apiGet(...args) } }));
+
 vi.mock("@streamdown/mermaid", () => ({
   createMermaidPlugin: () => ({
     getMermaid: () => ({ initialize: vi.fn(), render: vi.fn(() => Promise.resolve({ svg: "" })) }),
@@ -473,5 +477,95 @@ describe("card on a phone", () => {
     fireEvent.click(screen.getAllByTestId("citation-marker")[0]);
     expect(screen.getByTestId("source-card")).toBeTruthy();
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("copy actions of the source card", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  beforeEach(() => {
+    Answer = SmartText as Renderer;
+    writeText.mockClear();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  });
+
+  // "[1]" starts at code point 18 of the answer below.
+  const paper = doc(1, [18], {
+    provider: "wiley",
+    provider_label: "Wiley AI Gateway",
+    title: "Synthesis of Methane Observations Across Scales",
+    meta: { authors: ["Daniel H. Cusworth"], year: 2020, venue: "Geophysical Research Letters" },
+    locator: { doi: "10.1029/2020GL087869" },
+    open: { type: "url", href: "https://doi.org/10.1029/2020GL087869" },
+  });
+
+  it("copies the plain line and the BibTeX entry, each with its own Copied state", async () => {
+    apiGet.mockRejectedValue({ response: { status: 502 } });
+    renderAnswer("Methane is patchy.[1]", [paper]);
+    fireEvent.click(screen.getByTestId("citation-marker"));
+    const card = screen.getByTestId("source-card");
+    const bibtex = within(card).getByTestId("source-copy-bibtex");
+    const plain = within(card).getByTestId("source-copy-citation");
+    expect(bibtex.textContent).toBe("Copy BibTeX");
+
+    // doi.org failed: the entry comes from the source alone.
+    fireEvent.click(bibtex);
+    await tick();
+    await tick();
+    expect(writeText).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^@article\{Cusworth2020,\n {2}author {2}= \{Daniel H\. Cusworth\},/),
+    );
+    expect(writeText.mock.calls[0]).toEqual([expect.stringContaining("doi     = {10.1029/2020GL087869}")]);
+    expect(bibtex.textContent).toBe("Copied");
+    expect(plain.textContent).toBe("Copy citation");
+
+    fireEvent.click(plain);
+    await tick();
+    expect(writeText).toHaveBeenLastCalledWith(
+      "Synthesis of Methane Observations Across Scales. Geophysical Research Letters, 2020. doi:10.1029/2020GL087869",
+    );
+  });
+
+  it("copies the full entry from the DOI record, saying Copying… while it is asked", async () => {
+    let answer: ((value: unknown) => void) | undefined;
+    apiGet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderAnswer("Methane is patchy.[1]", [paper]);
+    fireEvent.click(screen.getByTestId("citation-marker"));
+    const bibtex = within(screen.getByTestId("source-card")).getByTestId("source-copy-bibtex");
+
+    fireEvent.click(bibtex);
+    await tick();
+    expect(apiGet).toHaveBeenCalledWith("/citations/metadata", { params: { doi: "10.1029/2020GL087869" } });
+    expect(bibtex.textContent).toBe("Copying…");
+    expect(bibtex.getAttribute("aria-busy")).toBe("true");
+    expect(writeText).not.toHaveBeenCalled();
+
+    answer?.({
+      data: {
+        doi: "10.1029/2020GL087869",
+        kind: "article",
+        title: "Synthesis of Methane Observations Across Scales",
+        authors: [
+          { family: "Cusworth", given: "Daniel H.", literal: null },
+          { family: "Duren", given: "Riley M.", literal: null },
+        ],
+        year: 2020,
+        month: 3,
+        container: "Geophysical Research Letters",
+        volume: "47",
+        issue: "7",
+        pages: "e2020GL087869",
+        publisher: "American Geophysical Union (AGU)",
+        url: "https://doi.org/10.1029/2020gl087869",
+      },
+    });
+    await tick();
+    await tick();
+    const entry = String((writeText.mock.calls[0] as unknown[])[0]);
+    expect(entry).toMatch(/^@article\{Cusworth2020,\n {2}author {4}= \{Cusworth, Daniel H\. and Duren, Riley M\.\},/);
+    expect(entry).toContain("volume    = {47}");
+    expect(entry).toContain("month     = mar");
+    expect(bibtex.textContent).toBe("Copied");
+    expect(bibtex.hasAttribute("aria-busy")).toBe(false);
   });
 });

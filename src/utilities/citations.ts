@@ -472,6 +472,240 @@ export const citationText = (source: CitationSource): string => {
   return parts.join(". ");
 };
 
+// ---------------------------------------------------------------------------
+// BibTeX
+// ---------------------------------------------------------------------------
+
+const BIBTEX_SPECIAL: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "{": "\\{",
+  "}": "\\}",
+  "&": "\\&",
+  "%": "\\%",
+  $: "\\$",
+  "#": "\\#",
+  _: "\\_",
+  "~": "\\textasciitilde{}",
+  "^": "\\textasciicircum{}",
+};
+
+/** Text with the characters BibTeX and LaTeX treat as commands made literal; whitespace folded. */
+const bibtexText = (value: string): string =>
+  value.replace(/\s+/g, " ").trim().replace(/[\\{}&%$#_~^]/g, (ch) => BIBTEX_SPECIAL[ch]);
+
+/** A URL or DOI as the url package reads it: only braces and whitespace can break the field. */
+const bibtexVerbatim = (value: string): string => value.replace(/[{}\s]/g, "");
+
+/** A name from the DOI record: a person (family, given) or an organisation (literal). */
+export type DoiPerson = { family?: string | null; given?: string | null; literal?: string | null };
+
+/** What `GET /citations/metadata` answers: the DOI record as doi.org gave it. */
+export type DoiRecord = {
+  doi: string;
+  kind: string;
+  title?: string | null;
+  authors: DoiPerson[];
+  year?: number | null;
+  month?: number | null;
+  container?: string | null;
+  volume?: string | null;
+  issue?: string | null;
+  pages?: string | null;
+  publisher?: string | null;
+  url?: string | null;
+};
+
+const authorsOf = (source: CitationSource): string[] => {
+  const raw = source.meta?.authors;
+  return Array.isArray(raw)
+    ? raw.filter((a): a is string => typeof a === "string" && a.trim() !== "").map((a) => a.trim())
+    : [];
+};
+
+/** "Cusworth, Daniel H." and "Daniel H. Cusworth" both give "Cusworth". */
+const surnameOf = (author: string): string => {
+  const [beforeComma] = author.split(",");
+  if (author.includes(",")) return beforeComma.trim();
+  const words = author.split(/\s+/);
+  return words[words.length - 1];
+};
+
+/** ASCII letters and digits only: a key must survive every BibTeX tool. */
+const keyPart = (value: string): string =>
+  value.normalize("NFD").replace(/[^A-Za-z0-9]/g, "");
+
+const TITLE_STOP_WORDS = new Set(["a", "an", "the", "on", "of", "in", "for", "and", "to"]);
+
+/** The authors and year an entry prints: none for the user's own file, a STAC item's capture year. */
+const entryAuthorsAndYear = (source: CitationSource): { authors: string[]; year: string | null } => {
+  const year =
+    metaValue(source, "year") ??
+    (source.kind === "stac_item" ? locatorValue(source, "datetime")?.slice(0, 4) ?? null : null);
+  return {
+    authors: isUserFile(source) ? [] : authorsOf(source),
+    year: year && /^\d{4}$/.test(year) ? year : null,
+  };
+};
+
+/**
+ * The first word of a title worth a key. Spaces, underscores and dots split words, so a file name
+ * gives its first part; a hyphenated word stays one (`Sentinel-2` gives `Sentinel2`).
+ */
+const titleWord = (title: string): string => {
+  const word = title
+    .split(/[\s_.]+/)
+    .map(keyPart)
+    .find((w) => w && !TITLE_STOP_WORDS.has(w.toLowerCase()));
+  return word ? word[0].toUpperCase() + word.slice(1) : "";
+};
+
+const personSurname = (person: DoiPerson): string => (person.family ?? person.literal ?? "").trim();
+
+/** `Huang2026`: first author's surname and the year, else the title's first word. */
+export const bibtexKey = (source: CitationSource, metadata?: DoiRecord | null): string => {
+  const { authors, year } = entryAuthorsAndYear(source);
+  const first = metadata?.authors?.[0];
+  let stem = keyPart(first ? personSurname(first) : authors[0] ? surnameOf(authors[0]) : "");
+  if (!stem) stem = titleWord(metadata?.title || sourceTitle(source));
+  const keyYear = metadata?.year ? String(metadata.year) : year;
+  return `${stem || "source"}${keyYear ?? ""}`;
+};
+
+/** A person as BibTeX reads a name: "Family, Given"; an organisation braced so it stays one name. */
+const bibtexPerson = (person: DoiPerson): string | null => {
+  const family = person.family?.trim();
+  if (family) {
+    const given = person.given?.trim();
+    return given ? `${bibtexText(family)}, ${bibtexText(given)}` : bibtexText(family);
+  }
+  const literal = person.literal?.trim();
+  return literal ? `{${bibtexText(literal)}}` : null;
+};
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** A page range with the BibTeX en dash: "123-145" becomes "123--145"; an article number stays. */
+const bibtexPages = (pages: string): string => bibtexText(pages).replace(/(\d)\s*[-–]\s*(\d)/g, "$1--$2");
+
+/** The site a web page or a STAC item belongs to, by host. */
+const siteName = (href: string | null): string | null => {
+  if (!href) return null;
+  let host: string;
+  try {
+    host = new URL(href).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (host === "wikipedia.org" || host.endsWith(".wikipedia.org")) return "Wikipedia";
+  if (host === "esa.int" || host.endsWith(".esa.int")) return "European Space Agency";
+  if (host === "eoportal.org" || host.endsWith(".eoportal.org")) return "eoPortal";
+  if (host === "dataspace.copernicus.eu" || host.endsWith(".dataspace.copernicus.eu")) {
+    return "Copernicus Data Space Ecosystem";
+  }
+  return host || null;
+};
+
+/** `2026-12-23`, the user's own day: when the page was read. */
+const accessedOn = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/** Entry type and the field the container goes in, for each kind the DOI record gives. */
+const DOI_ENTRY: Record<string, { type: string; container?: string; publisherAs?: string }> = {
+  article: { type: "article", container: "journal" },
+  inproceedings: { type: "inproceedings", container: "booktitle" },
+  book: { type: "book" },
+  incollection: { type: "incollection", container: "booktitle" },
+  report: { type: "techreport", publisherAs: "institution" },
+  thesis: { type: "phdthesis", publisherAs: "school" },
+};
+
+type Field = [name: string, value: string, bare?: boolean];
+
+/** The entry from the DOI record; the source fills what the record lacks. */
+const entryFromMetadata = (source: CitationSource, metadata: DoiRecord): { type: string; fields: Field[] } => {
+  const shape = DOI_ENTRY[metadata.kind] ?? { type: "misc" };
+  const fields: Field[] = [];
+  const people = (metadata.authors ?? []).map(bibtexPerson).filter((p): p is string => Boolean(p));
+  const fallbackAuthors = authorsOf(source).map(bibtexText);
+  const authors = people.length ? people : fallbackAuthors;
+  if (authors.length) fields.push(["author", authors.join(" and ")]);
+  fields.push(["title", `{${bibtexText(metadata.title || sourceTitle(source))}}`]);
+  const container = metadata.container || metaValue(source, "venue");
+  if (container) fields.push([shape.container ?? "howpublished", bibtexText(container)]);
+  if (metadata.publisher) fields.push([shape.publisherAs ?? "publisher", bibtexText(metadata.publisher)]);
+  const year = metadata.year ? String(metadata.year) : entryAuthorsAndYear(source).year;
+  if (year) fields.push(["year", year]);
+  if (metadata.month && metadata.month >= 1 && metadata.month <= 12) {
+    fields.push(["month", MONTHS[metadata.month - 1], true]);
+  }
+  if (metadata.volume) fields.push(["volume", bibtexText(metadata.volume)]);
+  if (metadata.issue) fields.push(["number", bibtexText(metadata.issue)]);
+  if (metadata.pages) fields.push(["pages", bibtexPages(metadata.pages)]);
+  fields.push(["doi", bibtexVerbatim(metadata.doi)]);
+  // The DOI link, not the record's URL: Crossref answers the old `http://dx.doi.org/` form.
+  fields.push(["url", bibtexVerbatim(`https://doi.org/${metadata.doi}`)]);
+  return { type: shape.type, fields };
+};
+
+/** The entry from the Source alone: what retrieval carried, nothing guessed. */
+const entryFromSource = (source: CitationSource, accessed: Date): { type: string; fields: Field[] } => {
+  const venue = metaValue(source, "venue");
+  const ownFile = isUserFile(source);
+  const isArticle = !ownFile && source.kind !== "stac_item" && Boolean(venue);
+  const href = ownFile ? null : externalHref(source);
+  const site = source.kind === "web_page" || source.kind === "stac_item" ? siteName(href) : null;
+  const fields: Field[] = [];
+  const { authors, year } = entryAuthorsAndYear(source);
+  if (authors.length) fields.push(["author", authors.map(bibtexText).join(" and ")]);
+  else if (site === "Wikipedia") fields.push(["author", "{Wikipedia contributors}"]);
+  // Double braces keep the title's capitals (acronyms, place names) as written.
+  fields.push(["title", `{${bibtexText(sourceTitle(source))}}`]);
+  if (isArticle && venue) fields.push(["journal", bibtexText(venue)]);
+  if (source.kind === "stac_item") {
+    const collection = locatorValue(source, "stac_collection");
+    const item = locatorValue(source, "stac_item_id");
+    const where = [collection ? `collection ${collection}` : null, item ? `item ${item}` : null]
+      .filter(Boolean)
+      .join(", ");
+    if (where) fields.push(["howpublished", bibtexText([site, `STAC ${where}`].filter(Boolean).join(", "))]);
+  } else if (!isArticle && !ownFile && venue) {
+    fields.push(["howpublished", bibtexText(venue)]);
+  } else if (site) {
+    fields.push(["howpublished", bibtexText(site)]);
+  }
+  if (year) fields.push(["year", year]);
+  const notes: string[] = [];
+  if (ownFile && source.provider_label) notes.push(bibtexText(source.provider_label));
+  const page = locatorValue(source, "page");
+  if (page && !isArticle) notes.push(`Page ${bibtexText(page)}`);
+  if (site) notes.push(`Accessed ${accessedOn(accessed)}`);
+  if (notes.length) fields.push(["note", notes.join(", ")]);
+  const doi = doiOf(source);
+  if (doi) fields.push(["doi", bibtexVerbatim(doi)]);
+  if (href) fields.push(["url", bibtexVerbatim(href)]);
+  return { type: isArticle ? "article" : "misc", fields };
+};
+
+/**
+ * One BibTeX entry for "Copy BibTeX". With the DOI record (`metadata`, from
+ * `GET /citations/metadata`): the type, authors, year, month, journal, volume,
+ * issue, pages and publisher it gives. Without it: `@article` for a paper with a
+ * journal, `@misc` for anything else, from what the Source carries; a web page
+ * or a STAC item names its site and the day it was read (`accessed`).
+ */
+export const citationBibtex = (
+  source: CitationSource,
+  metadata?: DoiRecord | null,
+  accessed: Date = new Date(),
+): string => {
+  const { type, fields } = metadata ? entryFromMetadata(source, metadata) : entryFromSource(source, accessed);
+  const width = Math.max(...fields.map(([name]) => name.length));
+  const body = fields
+    .map(([name, value, bare]) => `  ${name.padEnd(width)} = ${bare ? value : `{${value}}`}`)
+    .join(",\n");
+  return `@${type}{${bibtexKey(source, metadata)},\n${body}\n}`;
+};
+
 /** The answer as copied with its numbered sources appended. */
 export const copyWithSources = (answer: string, citations: readonly Citation[]): string => {
   const items = citedSources(citations);

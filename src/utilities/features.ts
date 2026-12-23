@@ -247,7 +247,8 @@ export const SETTINGS_USAGE_ENABLED = isEnabled("FEATURE_SETTINGS_USAGE", false)
  * The composer on a phone and its controls. Below the `md` breakpoint the composer sits at the
  * bottom of the empty chat (logo and three suggestions above it, suggestions out of the box), the
  * header holds a model field that opens a bottom sheet and a New chat button, and the model picker
- * leaves the composer. On every width Attach, Control Panel and Send are 44 px squares, and the
+ * leaves the composer. Below `md` Attach, Control Panel and Send are 44 px icon squares (from `md`
+ * up they stay the 32 px icons; Control Panel is named in its tooltip on every width), and the
  * disclaimer is one short line with a Learn more dialog, shown after the first answer only.
  * Off, the composer, the header and the disclaimer are as before.
  *

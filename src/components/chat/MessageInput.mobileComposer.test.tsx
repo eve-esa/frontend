@@ -103,15 +103,19 @@ describe("MessageInput, FEATURE_MOBILE_COMPOSER", () => {
     }
   });
 
-  it("flag on, desktop: 44 px buttons, a labelled Control Panel, the picker stays", async () => {
+  it("flag on, desktop: 32 px icons from md up, 44 px below, Control Panel icon only, the picker stays", async () => {
     const html = await render(
       { ...FLAG_ON, FEATURE_ATTACHMENTS: "true" },
       { suggestions: SUGGESTIONS },
     );
-    expect(openTag(html, "composer-settings")).toContain("h-[44px]");
-    expect(openTag(html, "attach-image-button")).toContain("w-[44px]");
-    expect(openTag(html, "composer-send")).toContain("h-[44px] w-[44px]");
-    expect(html).toContain("<span>Control Panel</span>");
+    for (const id of ["composer-settings", "composer-send", "attach-image-button"]) {
+      expect(openTag(html, id)).toContain("h-8 w-8 p-0");
+    }
+    expect(openTag(html, "composer-settings")).toContain("max-md:h-[44px]");
+    expect(openTag(html, "attach-image-button")).toContain("max-md:w-[44px]");
+    expect(openTag(html, "composer-send")).toContain("max-md:h-[44px] max-md:w-[44px]");
+    expect(html).not.toContain("Control Panel</span>");
+    expect(openTag(html, "composer-settings")).toContain('aria-label="Control Panel"');
     // Attach comes first, then Control Panel.
     expect(html.indexOf("attach-image-button")).toBeLessThan(html.indexOf("composer-settings"));
     expect(html.includes('data-slot="select-trigger"')).toBe(true);

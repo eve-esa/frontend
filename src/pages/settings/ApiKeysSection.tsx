@@ -7,10 +7,12 @@ import { ApiKeyDeleteConfirm } from "@/components/api-keys/ApiKeyDeleteConfirm";
 import { ApiKeysList } from "@/components/api-keys/ApiKeysList";
 import { ApiKeySecretReveal } from "@/components/api-keys/ApiKeySecretReveal";
 import { ApiKeyUsageSnippet } from "@/components/api-keys/ApiKeyUsageSnippet";
-import { useDeleteApiKey, useListApiKeys } from "@/services/useApiKeys";
+import { ApiKeysUsageLog } from "@/components/api-keys/ApiKeysUsageLog";
+import { ApiKeysUsagePanel } from "@/components/api-keys/ApiKeysUsagePanel";
+import { useApiKeysUsage, useDeleteApiKey, useListApiKeys } from "@/services/useApiKeys";
 import { MUTATION_KEYS } from "@/services/keys";
 import { countActive, countDescendants } from "@/utilities/apiKeys";
-import type { ApiError, ApiKey, CreatedApiKey } from "@/types";
+import type { ApiError, ApiKey, ApiKeyUsageFilters, CreatedApiKey } from "@/types";
 import { SettingsPanel, SettingsSection, settingsTitleId } from "./SettingsSection";
 
 type CreateView = { kind: "create" } | { kind: "reveal"; key: CreatedApiKey };
@@ -33,6 +35,14 @@ export const ApiKeysSection = () => {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const { data, isLoading, isError, isFetching, refetch } = useListApiKeys(true);
+  const [usageFilters, setUsageFilters] = useState<ApiKeyUsageFilters>({ range: "period" });
+  const usageQuery = useApiKeysUsage(usageFilters);
+  // The table's columns: every key in the same range, whatever key or model is picked.
+  const tableUsage = useApiKeysUsage({
+    range: usageFilters.range,
+    from: usageFilters.from,
+    to: usageFilters.to,
+  });
   const {
     mutate: deleteKey,
     isPending: isDeleting,
@@ -155,9 +165,30 @@ export const ApiKeysSection = () => {
               onDelete={handleDeleteRequest}
               createButtonRef={createButtonRef}
               createTestId="settings-apikeys-create"
+              usage={tableUsage.data}
             />
           </div>
         </SettingsPanel>
+
+        {keys.length > 0 && (
+          <SettingsPanel>
+            <ApiKeysUsagePanel
+              keys={keys}
+              usage={usageQuery.data}
+              isLoading={usageQuery.isLoading || usageQuery.isPlaceholderData}
+              isError={usageQuery.isError}
+              onRetry={() => void usageQuery.refetch()}
+              filters={usageFilters}
+              onFiltersChange={setUsageFilters}
+            />
+          </SettingsPanel>
+        )}
+
+        {keys.length > 0 && (
+          <SettingsPanel>
+            <ApiKeysUsageLog keys={keys} filters={usageFilters} />
+          </SettingsPanel>
+        )}
 
         <SettingsPanel>
           <details>
