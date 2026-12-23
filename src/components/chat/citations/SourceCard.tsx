@@ -3,8 +3,8 @@ import * as Popover from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
 import { useClipboard } from "@/hooks/useClipboard";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { bibtexForSource } from "@/services/citationMetadata";
 import {
-  citationBibtex,
   citationText,
   doiOf,
   externalHref,
@@ -224,18 +224,45 @@ const OpenAction = ({ source }: { source: CitationSource }) => {
   );
 };
 
-/** One copy action; each keeps its own "Copied" state. */
-const CopyAction = ({ text, label, testId }: { text: () => string; label: string; testId: string }) => {
-  const { copyToClipboard, isCopied } = useClipboard();
+/**
+ * One copy action; each keeps its own "Copied" state. `text` may be a promise (a server
+ * lookup): the button says "Copying…" until it is on the clipboard.
+ */
+const CopyAction = ({
+  text,
+  label,
+  testId,
+}: {
+  text: () => string | Promise<string>;
+  label: string;
+  testId: string;
+}) => {
+  const { copyToClipboard, copyWhenReady, isCopied } = useClipboard();
+  const [pending, setPending] = useState(false);
+  const copy = async () => {
+    const value = text();
+    if (typeof value === "string") {
+      await copyToClipboard(value);
+      return;
+    }
+    setPending(true);
+    try {
+      await copyWhenReady(value);
+    } finally {
+      setPending(false);
+    }
+  };
   return (
     <button
       type="button"
       data-testid={testId}
       className={QUIET}
-      onClick={() => void copyToClipboard(text())}
+      aria-busy={pending || undefined}
+      disabled={pending}
+      onClick={() => void copy()}
     >
       <CopyIcon className="size-3" />
-      {isCopied ? "Copied" : label}
+      {pending ? "Copying…" : isCopied ? "Copied" : label}
     </button>
   );
 };
@@ -244,8 +271,9 @@ const CopyCitation = ({ source }: { source: CitationSource }) => (
   <CopyAction text={() => citationText(source)} label="Copy citation" testId="source-copy-citation" />
 );
 
+/** The DOI record fills authors, year, journal, volume and issue when the source has a DOI. */
 const CopyBibtex = ({ source }: { source: CitationSource }) => (
-  <CopyAction text={() => citationBibtex(source)} label="Copy BibTeX" testId="source-copy-bibtex" />
+  <CopyAction text={() => bibtexForSource(source)} label="Copy BibTeX" testId="source-copy-bibtex" />
 );
 
 /** The number chip at the right of the provider row (decorative: the dialog is named). */
