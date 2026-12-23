@@ -121,7 +121,13 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   // buttons are greyed out. The user's own choice is kept for when auto goes off.
   const { auto, setAuto } = useMcpAutoMode();
   const skillSelection = useSkillSelection();
-  const skillsQuery = useGetSkills();
+  // Only while open: the Toolkits menu keeps a closed browser mounted on every page.
+  const skillsQuery = useGetSkills({ enabled: open });
+  const {
+    hasNextPage: hasMoreSkills,
+    isFetchingNextPage: fetchingMoreSkills,
+    fetchNextPage: fetchMoreSkills,
+  } = skillsQuery;
   const subagentsQuery = useGetSubagents({ enabled: open });
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -134,10 +140,8 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
     if (open && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [open, hasNextPage, isFetchingNextPage, fetchNextPage]);
   useEffect(() => {
-    if (open && skillsQuery.hasNextPage && !skillsQuery.isFetchingNextPage) {
-      void skillsQuery.fetchNextPage();
-    }
-  }, [open, skillsQuery]);
+    if (open && hasMoreSkills && !fetchingMoreSkills) void fetchMoreSkills();
+  }, [open, hasMoreSkills, fetchingMoreSkills, fetchMoreSkills]);
 
   const servers = enabledToolkits(data?.pages);
 

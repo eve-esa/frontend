@@ -23,9 +23,9 @@ export type MessageRequestTarget = {
  *
  * `skills` is names only (utilities/skills.ts), the ones switched on in the
  * Toolkits panel. A non-empty list is sent as `skills` beside
- * `public_mcp_servers`. An empty list omits the field. The server keeps the
- * skills from the conversation's first turn, so a later toggle applies to
- * the next new conversation. File bodies are not part of this field.
+ * `public_mcp_servers`. An empty list omits the field. A toggle applies from
+ * the next message: the server lists the skills again when they change. File
+ * bodies are not part of this field.
  *
  * `mcpAuto` (the toolkits browser's Auto) adds `auto_select: true`: the
  * server attaches every toolkit the user can use and ignores the list. The
