@@ -70,6 +70,16 @@ test.describe("composer on a phone @dev", () => {
       expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
     });
 
+    await test.step("Control Panel and Send are 44 px icon targets, Control Panel named for assistive tech", async () => {
+      for (const button of [composer.settingsButton, composer.sendButton]) {
+        const frame = (await button.boundingBox())!;
+        expect(frame.height).toBeGreaterThanOrEqual(44);
+        expect(frame.width).toBeGreaterThanOrEqual(44);
+      }
+      await expect(composer.settingsButton).toHaveAccessibleName("Control Panel");
+      await expect(composer.settingsButton).not.toContainText("Control Panel");
+    });
+
     await test.step("the model sheet marks the current model and switches it", async () => {
       const original = (await chat.headerModelName.innerText()).trim();
       await chat.headerModelField.tap();
@@ -173,6 +183,7 @@ test.describe("composer on a computer @dev", () => {
 
   test("the model picker stays inside the composer, the phone header is not rendered", async ({
     chat,
+    authedPage: page,
   }) => {
     test.skip(
       !flagOrEnvOn(await chat.servedConfig(), "FEATURE_MOBILE_COMPOSER", false),
@@ -196,5 +207,17 @@ test.describe("composer on a computer @dev", () => {
     expect(picker!.y + picker!.height).toBeLessThanOrEqual(box.y + box.height);
     // No notice on the empty chat on a computer either.
     await expect(composer.disclaimer).toHaveCount(0);
+
+    // The composer buttons are 32 px icons: Control Panel shows its name in a tooltip only.
+    const attach = composer.attachButton;
+    for (const button of [composer.settingsButton, composer.sendButton, ...((await attach.count()) ? [attach] : [])]) {
+      const frame = (await button.boundingBox())!;
+      expect(frame.height).toBeLessThanOrEqual(32);
+      expect(frame.width).toBeLessThanOrEqual(32);
+    }
+    await expect(composer.settingsButton).toHaveAccessibleName("Control Panel");
+    await expect(composer.settingsButton).not.toContainText("Control Panel");
+    await composer.settingsButton.hover();
+    await expect(page.getByRole("tooltip", { name: "Control Panel" })).toBeVisible();
   });
 });
