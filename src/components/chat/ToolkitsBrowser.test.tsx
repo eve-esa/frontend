@@ -103,7 +103,7 @@ const renderBrowser = async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ToolkitsBrowser open onOpenChange={() => undefined} />
+      <ToolkitsBrowser />
     </QueryClientProvider>
   );
   // Let the per-toolkit tool queries resolve.

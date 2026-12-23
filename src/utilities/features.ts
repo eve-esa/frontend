@@ -266,7 +266,7 @@ export const MOBILE_COMPOSER_ENABLED = isEnabled("FEATURE_MOBILE_COMPOSER", fals
 export const TOOLKIT_CREDENTIALS_ENABLED = isEnabled("FEATURE_TOOLKIT_CREDENTIALS", false);
 
 /**
- * The toolkits browser: a near full screen dialog that lists every toolkit as a card with its
+ * The Toolkits page (`/toolkits`): lists every toolkit as a card with its
  * tools, searchable by keyword across toolkit and tool names and descriptions, with the same
  * on/off switch as the side panel. Opened from the Toolkits menu and from the side panel header.
  * Off, only the side panel exists. Needs FEATURE_TOOLKITS too.

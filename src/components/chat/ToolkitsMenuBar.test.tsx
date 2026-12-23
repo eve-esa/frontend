@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/useGetMcpServers", () => ({
@@ -46,7 +47,11 @@ vi.mock("@/components/ui/Menubar", () => {
 describe("Toolkits menu", () => {
   it("opens the shared toolkits panel", async () => {
     const { ToolkitsMenuBar } = await import("./ToolkitsMenuBar");
-    const html = renderToStaticMarkup(<ToolkitsMenuBar isOpen={true} />);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ToolkitsMenuBar isOpen={true} />
+      </MemoryRouter>,
+    );
 
     expect(html).toContain("Shared toolkits");
     expect(html).toContain('data-testid="sidebar-toolkits-shared"');

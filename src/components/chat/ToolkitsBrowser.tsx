@@ -9,12 +9,6 @@ import {
   faBook,
   faUserGear,
 } from "@fortawesome/free-solid-svg-icons";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/Dialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -55,11 +49,6 @@ type ToolsState = {
   isLoading: boolean;
   /** Set when the toolkit could not be reached: its tools are unknown, not absent. */
   error: string | null;
-};
-
-type ToolkitsBrowserProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
 };
 
 const toolName = (tool: McpTool) => tool.name?.trim() || "Unnamed tool";
@@ -106,14 +95,15 @@ const Highlight = ({ text, query }: { text: string; query: string }) => {
 };
 
 /**
- * Every toolkit, skill and subagent as a card, in a near full screen dialog. The
- * side panel gets cramped past a handful of toolkits; this view has room for a
- * grid, a keyword search across all of them (tools included), a type filter, and
- * a detail page per card. The switches edit the same choices as the side panel
- * (useMcpServerSelection, useSkillSelection). Subagents have no switch: they are
- * part of the agent graph and the agent decides when to delegate.
+ * Every toolkit, skill and subagent as a card: the body of the Toolkits page
+ * (`/toolkits`, pages/toolkits). The side panel gets cramped past a handful of
+ * toolkits; this view has room for a grid, a keyword search across all of them
+ * (tools included), a type filter, and a detail view per card. The switches edit
+ * the same choices as the side panel (useMcpServerSelection, useSkillSelection).
+ * Subagents have no switch: they are part of the agent graph and the agent
+ * decides when to delegate. It loads only while the page is open.
  */
-export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) => {
+export const ToolkitsBrowser = () => {
   const { data, isLoading, isError, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useGetMcpServers();
   const { isSelected, toggle, setMany } = useMcpServerSelection();
@@ -121,14 +111,13 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   // buttons are greyed out. The user's own choice is kept for when auto goes off.
   const { auto, setAuto } = useMcpAutoMode();
   const skillSelection = useSkillSelection();
-  // Only while open: the Toolkits menu keeps a closed browser mounted on every page.
-  const skillsQuery = useGetSkills({ enabled: open });
+  const skillsQuery = useGetSkills();
   const {
     hasNextPage: hasMoreSkills,
     isFetchingNextPage: fetchingMoreSkills,
     fetchNextPage: fetchMoreSkills,
   } = skillsQuery;
-  const subagentsQuery = useGetSubagents({ enabled: open });
+  const subagentsQuery = useGetSubagents();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -137,11 +126,11 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
   // The browser searches the whole catalog, so it loads every page, not only
   // the ones the side panel scrolled to.
   useEffect(() => {
-    if (open && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [open, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   useEffect(() => {
-    if (open && hasMoreSkills && !fetchingMoreSkills) void fetchMoreSkills();
-  }, [open, hasMoreSkills, fetchingMoreSkills, fetchMoreSkills]);
+    if (hasMoreSkills && !fetchingMoreSkills) void fetchMoreSkills();
+  }, [hasMoreSkills, fetchingMoreSkills, fetchMoreSkills]);
 
   const servers = enabledToolkits(data?.pages);
 
@@ -151,7 +140,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
       queryKey: [QUERY_KEYS.mcpServer, server.id],
       queryFn: async (): Promise<McpServerDetail> =>
         (await api.get(`/mcp-servers/${server.id}`)).data,
-      enabled: open && !!server.id,
+      enabled: !!server.id,
       staleTime: 5 * 60 * 1000,
     })),
   });
@@ -260,32 +249,24 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
           ? subagents.length
           : servers.length + skills.length + subagents.length;
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next) setDetail(null);
-    onOpenChange(next);
-  };
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        data-testid="toolkits-browser"
-        className="flex h-[calc(100dvh-3rem)] w-[calc(100vw-3rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
-        // The search box takes focus instead of the first switch.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
+    <div data-testid="toolkits-browser" className="flex min-h-0 w-full flex-1 flex-col">
         <header className="flex-none border-b border-primary-400/60 px-6 pt-6 pb-5 md:px-10 md:pt-8">
           <p className="text-xs uppercase tracking-[0.2em] text-natural-200">
             Earth Virtual Expert
           </p>
-          <DialogTitle className="mt-2 text-2xl md:text-3xl font-semibold">
+          <h1
+            data-testid="toolkits-title"
+            className="mt-2 text-2xl md:text-3xl font-semibold text-natural-50"
+          >
             Toolkits, skills and subagents
-          </DialogTitle>
-          <DialogDescription className="mt-2 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
             Toolkits (MCP servers) give the assistant tools to call, skills give it
             step-by-step know-how for a task, and subagents take on parts of the
             work. Switch toolkits and skills on to include them when you send a
             prompt, or open any card to read more.
-          </DialogDescription>
+          </p>
 
           <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-lg border border-primary-400/60 md:max-w-3xl md:grid-cols-5">
             <Stat value={servers.length} label="Toolkits" />
@@ -506,8 +487,7 @@ export const ToolkitsBrowser = ({ open, onOpenChange }: ToolkitsBrowserProps) =>
             </>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </div>
   );
 };
 

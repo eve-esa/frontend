@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMemoryLocalStorage } from "@/test-utils/memoryLocalStorage";
 
@@ -45,7 +46,11 @@ vi.mock("@/hooks/useInfinityLoading", () => ({
 
 const render = async () => {
   const { SharedToolkits } = await import("./SharedToolkits");
-  return renderToStaticMarkup(<SharedToolkits onToggle={() => undefined} />);
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <SharedToolkits onToggle={() => undefined} />
+    </MemoryRouter>,
+  );
 };
 
 beforeEach(() => {
