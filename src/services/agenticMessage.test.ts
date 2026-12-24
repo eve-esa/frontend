@@ -404,3 +404,38 @@ describe("buildMessageRequest", () => {
     });
   });
 });
+
+// The time the turn was held for its documents rides on the request, so the
+// stored turn time matches the live clock that ran from the send.
+describe("document wait in the payload", () => {
+  it("counts the seconds from the send to the agent request, to the millisecond", async () => {
+    const { documentWaitSeconds } = await import("./agenticMessage");
+    expect(documentWaitSeconds(1_000, 151_234.6)).toBe(150.235);
+  });
+
+  it("never goes below 0 or past the 65 min the parse wait allows", async () => {
+    const { documentWaitSeconds } = await import("./agenticMessage");
+    expect(documentWaitSeconds(5_000, 1_000)).toBe(0);
+    expect(documentWaitSeconds(0, 2 * 60 * 60 * 1000)).toBe(65 * 60);
+  });
+
+  it("sends document_wait_seconds only when the turn waited", async () => {
+    const { buildMessageRequest } = await import("./agenticMessage");
+    const request = (documentWaitS?: number) =>
+      buildMessageRequest({
+        conversationId: "conv-1",
+        mode: "stream",
+        mcpServers: [],
+        skills: [],
+        query: "explain this doc",
+        settings: SETTINGS,
+        models: MODELS,
+        documentIds: ["d1"],
+        documentWaitS,
+      }).payload;
+
+    expect(request(150.5)).toMatchObject({ document_ids: ["d1"], document_wait_seconds: 150.5 });
+    expect(request(0)).not.toHaveProperty("document_wait_seconds");
+    expect(request(undefined)).not.toHaveProperty("document_wait_seconds");
+  });
+});

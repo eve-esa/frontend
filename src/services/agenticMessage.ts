@@ -71,7 +71,21 @@ type MessageRequestInput = GenerationInput & {
   skills: string[];
   attachments?: ImageAttachment[];
   documentIds?: string[];
+  /** Seconds the turn was held for its documents before this request. */
+  documentWaitS?: number;
 };
+
+/** The backend clamps to this too: the parse wait gives up after 65 min. */
+const MAX_DOCUMENT_WAIT_S = 65 * 60;
+
+/**
+ * Seconds from *heldFromMs* (the send) to *nowMs* (the agent request), the
+ * time the user waited for the documents to upload and parse. The backend
+ * adds it to the stored turn time, so a reload shows what the live clock
+ * showed. Rounded to the millisecond, clamped to [0, 65 min].
+ */
+export const documentWaitSeconds = (heldFromMs: number, nowMs: number): number =>
+  Math.round(Math.min(Math.max(nowMs - heldFromMs, 0), MAX_DOCUMENT_WAIT_S * 1000)) / 1000;
 
 /**
  * The URL and body of a new chat turn, streaming or not. The
@@ -86,6 +100,7 @@ export const buildMessageRequest = ({
   skills,
   attachments,
   documentIds,
+  documentWaitS,
   ...generation
 }: MessageRequestInput) => {
   const { url, extraPayload } = resolveMessageEndpoint(
@@ -104,6 +119,7 @@ export const buildMessageRequest = ({
         ? { artifact_ids: attachments.map((a) => a.id) }
         : {}),
       ...(documentIds?.length ? { document_ids: documentIds } : {}),
+      ...(documentWaitS && documentWaitS > 0 ? { document_wait_seconds: documentWaitS } : {}),
       ...extraPayload,
     },
   };

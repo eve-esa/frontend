@@ -46,4 +46,20 @@ describe("a question waiting for its documents", () => {
     savePendingTurn("c1", turn(paper()));
     expect(takePendingTurn("c1")).toBeUndefined();
   });
+
+  // The resend after a reload runs its clock and its document wait from the first Send.
+  it("keeps the time of the first Send", () => {
+    const sentAt = Date.now() - 170_000;
+    savePendingTurn("c1", { ...turn(paper("t1")), sentAt });
+    expect(takePendingTurn("c1")?.sentAt).toBe(sentAt);
+  });
+
+  it.each([
+    ["in the future", Date.now() + 60_000],
+    ["older than the parse wait", Date.now() - 66 * 60 * 1000],
+    ["not a number", "yesterday"],
+  ])("drops a Send time %s, so the resend counts from now", (_, sentAt) => {
+    savePendingTurn("c1", { ...turn(paper("t1")), sentAt: sentAt as number });
+    expect(takePendingTurn("c1")?.sentAt).toBeUndefined();
+  });
 });
