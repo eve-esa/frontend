@@ -288,6 +288,38 @@ describe("a turn sent with conversation documents", () => {
     await options.mutationFn(variables(undefined));
     expect(mocks.get).not.toHaveBeenCalled();
     expect(sentPayload()).not.toHaveProperty("document_ids");
+    expect(sentPayload()).not.toHaveProperty("document_wait_seconds");
+  });
+
+  it("sends how long the turn waited for the parse, so a reload keeps that time", async () => {
+    const { options, wait } = await load();
+    let polls = 0;
+    mocks.get.mockImplementation(() =>
+      Promise.resolve({
+        data:
+          ++polls < 4
+            ? { job_id: "j1", status: "parsing", error_code: null }
+            : { job_id: "j1", status: "done", error_code: null, chunk_counts: { d1: 3 } },
+      }),
+    );
+    let requestedAt = 0;
+    mocks.postStream.mockImplementation(({ onEvent }: { onEvent: (evt: unknown) => void }) => {
+      requestedAt = Date.now();
+      onEvent({ type: "final", answer: "done" });
+      return Promise.resolve();
+    });
+    const sent = { documents: [PAPER], jobs: [{ jobId: "j1", documentIds: ["d1"] }] };
+    await options.onMutate(variables(sent));
+
+    const sentAt = Date.now();
+    const done = options.mutationFn(variables(sent));
+    await vi.advanceTimersByTimeAsync(wait.POLL_MS * 10);
+    await done;
+
+    expect(sentPayload().document_ids).toEqual(["d1"]);
+    // Three polls found it parsing: the wait is the time from the send to the agent request.
+    expect(requestedAt - sentAt).toBeGreaterThan(wait.POLL_MS);
+    expect(sentPayload().document_wait_seconds).toBe((requestedAt - sentAt) / 1000);
   });
 
   it("waits for the job of each file and answers with the ones that are ready", async () => {
@@ -358,6 +390,35 @@ describe("a turn that uploads its staged documents", () => {
   const paper = () => new File(["%PDF-1.4"], "paper.pdf", { type: "application/pdf" });
   const steps = () =>
     (lastMessage()?.tool_activity ?? []).map((step) => `${step.label} [${step.state}${step.status ? `:${step.status}` : ""}]`);
+
+  it("saves the Send time with the waiting question, and a resend after a reload keeps it", async () => {
+    const { options } = await load();
+    const { rememberDraft } = await import("./documentDrafts");
+    const file = paper();
+    rememberDraft(file, "first");
+    mocks.get.mockResolvedValue({ data: { stage: "ready", total: 1, parse_seconds: 1 } });
+    mocks.post.mockResolvedValue({ data: { documents: [{ document_id: "d1" }] } });
+
+    // The first Send: the question waits in sessionStorage with its Send time.
+    const firstSend = Date.now();
+    const vars = { ...variables(undefined), documentFiles: [file] };
+    await options.onMutate(vars);
+    const first = options.mutationFn(vars);
+    expect(JSON.parse(session.get("eve-pending-turn-conv-1") ?? "{}").sentAt).toBe(firstSend);
+    await vi.advanceTimersByTimeAsync(1000);
+    await first;
+    mocks.postStream.mockClear();
+
+    // The resend of a question a reload interrupted 170 s after its Send.
+    vi.setSystemTime(firstSend + 170_000);
+    const resend = { ...vars, sentAt: firstSend };
+    await options.onMutate(resend);
+    expect(lastMessage()?.id).toBe(`temp-${firstSend}`); // the live clock starts here
+    const again = options.mutationFn(resend);
+    await vi.advanceTimersByTimeAsync(1000);
+    await again;
+    expect(sentPayload().document_wait_seconds).toBeGreaterThanOrEqual(170);
+  });
 
   it("waits for all draft files after Send, then attaches once and answers once", async () => {
     const { options, wait } = await load();

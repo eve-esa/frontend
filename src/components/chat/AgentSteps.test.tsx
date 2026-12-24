@@ -34,25 +34,6 @@ const blockState = (html: string) =>
   html.match(/data-testid="agent-steps" data-state="(open|closed)"/)?.[1];
 
 describe("AgentSteps block", () => {
-  it("separates a saved PDF's parse duration from first token and completed response", () => {
-    const html = renderToStaticMarkup(
-      <AgentSteps live={false} answerStarted responseS={70.17} firstTokenS={66.09} modelLabel="EVE"
-        documents={[{ filename: "report.pdf", pages: 5, parse_seconds: 0.811 }]} />,
-    );
-    expect(words(html)).toContain("Parsing completed in 811 ms");
-    expect(words(html)).not.toContain("First token");
-    expect(words(html)).toContain("Model response in 1m 10s");
-  });
-
-  it("does not add up overlapping document durations or show a finished response on Stop", () => {
-    const html = renderToStaticMarkup(
-      <AgentSteps live={false} stopped answerStarted={false} responseS={42}
-        documents={[{ filename: "a.pdf", parse_seconds: 12 }, { filename: "b.pdf", parse_seconds: 15 }]} />,
-    );
-    expect(words(html)).toContain("Parsing completed for 2 documents");
-    expect(html).not.toContain("document-response-time");
-  });
-
   it("is open with the live header and every row while the agent works", () => {
     const html = renderToStaticMarkup(
       <AgentSteps activity={ACTIVITY} live answerStarted={false} />,

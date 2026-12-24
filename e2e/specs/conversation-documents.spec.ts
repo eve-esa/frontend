@@ -16,6 +16,13 @@ const pdf = () => textPdf("glacier-note.pdf", ["Field note", FACT]);
 
 type ConversationDocument = { document_id: string; name: string; status: string | null };
 
+/** Seconds in a steps header: "Worked for 1m 32s, 5 steps" -> 92. */
+const workedForS = (header: string): number => {
+  const match = /Worked for (?:(\d+)m )?(\d+)s/.exec(header);
+  expect(match, `no "Worked for" time in: ${header}`).not.toBeNull();
+  return Number(match?.[1] ?? 0) * 60 + Number(match?.[2]);
+};
+
 test.describe("conversation documents @dev", () => {
   let drafts = false;
 
@@ -108,5 +115,93 @@ test.describe("conversation documents @dev", () => {
     const { status, body } = await api.get<{ messages?: unknown[] }>(`/conversations/${conversationId}`);
     expect(status).toBe(200);
     expect(body.messages ?? []).toHaveLength(0);
+  });
+
+  test("the time a turn waited for its document is kept after a reload", async ({ chat }) => {
+    test.setTimeout(360_000);
+    const HOLD_MS = 8_000;
+    // The parse polls answer "still reading" until HOLD_MS after Send, so the turn waits for it
+    // like a slow parse on dev; then they pass through to the real parse result.
+    let releaseAt = Number.POSITIVE_INFINITY;
+    const hold = (busy: unknown) => async (route: import("@playwright/test").Route) => {
+      if (route.request().method() !== "GET" || Date.now() >= releaseAt) return route.fallback();
+      await route.fulfill({ json: busy });
+    };
+    await chat.page.route(/\/document-drafts\/[^/]+$/, hold({ stage: "extract", done: 0, total: 1 }));
+    await chat.page.route(/\/document-ingest-jobs\/[^/]+$/, hold({ job_id: "held", status: "parsing", error_code: null }));
+
+    await chat.newChat();
+    await chat.composer.attachInput.setInputFiles(pdf());
+    await expect(chat.page.getByTestId("staged-document")).toHaveCount(1);
+    const sentTurn = chat.page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        /\/stream-generate-agentic$|\/stream_messages$/.test(new URL(request.url()).pathname),
+      { timeout: 240_000 },
+    );
+    await chat.composer.send(QUESTION);
+    releaseAt = Date.now() + HOLD_MS;
+    await chat.waitForConversationId();
+
+    // The request carries how long the turn waited, the backend adds it to the stored turn time.
+    const payload = (await sentTurn).postDataJSON() as { document_wait_seconds?: number };
+    expect(payload.document_wait_seconds ?? 0).toBeGreaterThanOrEqual(HOLD_MS / 1000 - 1);
+    await chat.composer.waitIdle();
+    await chat.messages.waitForFooter(60_000);
+    const toggle = chat.messages.last.getByTestId("agent-steps-toggle");
+    test.skip(!(await toggle.isVisible()), "no agent steps block (FEATURE_AGENT_STEPS off)");
+    const live = workedForS(await toggle.innerText());
+
+    await chat.page.reload();
+    await chat.messages.waitForFooter(60_000);
+    const stored = workedForS(await chat.messages.last.getByTestId("agent-steps-toggle").innerText());
+    // The live clock ran from Send. Before the fix, the stored time started at the agent request,
+    // so a reload dropped the wait.
+    expect(stored).toBeGreaterThanOrEqual(Math.floor(payload.document_wait_seconds ?? 0));
+    expect(stored).toBeGreaterThanOrEqual(live - 1);
+  });
+
+  test("a refresh during the parse keeps the time from the first Send", async ({ chat }) => {
+    // The waiting question survives a reload through its drafts (FEATURE_DOCUMENT_DRAFTS).
+    test.skip(!drafts, "FEATURE_DOCUMENT_DRAFTS is off: a reload drops the waiting question");
+    test.setTimeout(360_000);
+    const HOLD_MS = 12_000;
+    let releaseAt = Number.POSITIVE_INFINITY;
+    const hold = (busy: unknown) => async (route: import("@playwright/test").Route) => {
+      if (route.request().method() !== "GET" || Date.now() >= releaseAt) return route.fallback();
+      await route.fulfill({ json: busy });
+    };
+    await chat.page.route(/\/document-drafts\/[^/]+$/, hold({ stage: "extract", done: 0, total: 1 }));
+    await chat.page.route(/\/document-ingest-jobs\/[^/]+$/, hold({ job_id: "held", status: "parsing", error_code: null }));
+
+    await chat.newChat();
+    await chat.composer.attachInput.setInputFiles(pdf());
+    await expect(chat.page.getByTestId("staged-document")).toHaveAttribute("data-stage", /.+/);
+    await chat.composer.send(QUESTION);
+    releaseAt = Date.now() + HOLD_MS;
+    await chat.waitForConversationId();
+    // Still parsing: the question waits in this tab. Reload in the middle of it.
+    await chat.page.waitForTimeout(4_000);
+    const resent = chat.page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        /\/stream-generate-agentic$|\/stream_messages$/.test(new URL(request.url()).pathname),
+      { timeout: 240_000 },
+    );
+    await chat.page.reload();
+
+    // The question is sent again by itself, and its wait counts from the first Send.
+    const payload = (await resent).postDataJSON() as { document_wait_seconds?: number };
+    expect(payload.document_wait_seconds ?? 0).toBeGreaterThanOrEqual(HOLD_MS / 1000 - 1);
+    await chat.composer.waitIdle();
+    await chat.messages.waitForFooter(60_000);
+    const toggle = chat.messages.last.getByTestId("agent-steps-toggle");
+    test.skip(!(await toggle.isVisible()), "no agent steps block (FEATURE_AGENT_STEPS off)");
+    expect(workedForS(await toggle.innerText())).toBeGreaterThanOrEqual(HOLD_MS / 1000 - 1);
+
+    await chat.page.reload();
+    await chat.messages.waitForFooter(60_000);
+    const stored = workedForS(await chat.messages.last.getByTestId("agent-steps-toggle").innerText());
+    expect(stored).toBeGreaterThanOrEqual(Math.floor(payload.document_wait_seconds ?? 0));
   });
 });

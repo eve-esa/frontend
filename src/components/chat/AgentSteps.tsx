@@ -1083,15 +1083,12 @@ const AgentStepsBlock = ({
   live,
   answerStarted,
   stopped = false,
-  failed = false,
   agentic = false,
   summarizing = false,
   collections = null,
   modelLabel = null,
   startedAt = null,
   workS = null,
-  responseS = null,
-  firstTokenS = null,
   conversationId = null,
   fallback = null,
   documents = null,
@@ -1180,16 +1177,6 @@ const AgentStepsBlock = ({
       (row.kind === "model_switch" && Boolean(row.preview)),
   );
   if (!hasRows(view) && !(agentic && working)) return null;
-
-  const parsed = view.rows.filter((row) => row.documentParseS !== undefined);
-  const ready = parsed.length > 0 && !view.rows.some((row) => row.kind === "document" && row.status === "running");
-  // Documents can be parsed before Send or in parallel. Never subtract their
-  // durations from the turn clock or add them together as wall time.
-  const parseS = parsed.length === 1 ? parsed[0].documentParseS : null;
-  const responseTime = responseS != null && responseS > 0 ? formatStepDuration(responseS) : "";
-  const tokenTime = firstTokenS != null && responseS != null && firstTokenS > 0 && firstTokenS < responseS - 0.1
-    ? formatStepDuration(firstTokenS) : "";
-  const showResponse = !stopped && !failed && (working || Boolean(responseTime));
 
   const headerActivity = working ? currentActivity(view.rows, { summarizing }) : null;
   // The answer streams with no step running: the header says the run is
@@ -1327,31 +1314,6 @@ const AgentStepsBlock = ({
             </ul>
           )}
         </CollapsibleContent>
-        {ready && (!open || showResponse) && (
-          <div className={cn(MUTED, "flex flex-wrap items-center gap-x-3 text-[12px] leading-5 tabular-nums")}>
-            {!open && (
-              <span data-testid="document-parse-summary">
-                <FontAwesomeIcon icon={faCheck} aria-hidden className="mr-1 text-success-200 in-data-[theme=light]:text-success-100" />
-                {parseS != null
-                  ? <>Parsing completed in <span className="text-natural-50">{formatStepDuration(parseS)}</span></>
-                  : parsed.length > 1 ? `Parsing completed for ${parsed.length} documents` : "Parsing completed"}
-              </span>
-            )}
-            {showResponse && (
-              <span
-                data-testid="document-response-time"
-                title="Measured from the answer request after document processing. Includes setup, tools and model switches."
-              >
-                {working ? (answerStarted ? "Responding…" : "Waiting for response…") : (
-                  <>
-                    {open && tokenTime && <span>First token in {tokenTime} · </span>}
-                    {modelLabel ? "Model response" : "Response"} in <span className="text-natural-50">{responseTime}</span>
-                  </>
-                )}
-              </span>
-            )}
-          </div>
-        )}
         {/* Folded after the turn, failed rows stay in sight under the header
             (AI Elements, assistant-ui Elements). */}
         {!open && !working && !rowsMounted && failedRows.length > 0 && (

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ImageAttachment, ModelSelection } from "@/types";
 import { preparedToken, rememberDraft } from "./documentDrafts";
+import { MAX_WAIT_MS } from "./documentWait";
 
 /**
  * A question waiting for its documents is not on the backend yet: it is sent once
@@ -15,7 +16,15 @@ export type PendingTurn<Settings> = {
   modelSelection?: ModelSelection;
   attachments?: ImageAttachment[];
   documentFiles: File[];
+  /** When the user pressed Send (ms): the resend keeps it, so its clock and wait run from there. */
+  sentAt?: number;
 };
+
+/** *sentAt* when it can be the Send of a turn still waiting: in the past, within the parse wait. */
+const keptSentAt = (sentAt: unknown, now = Date.now()): number | undefined =>
+  typeof sentAt === "number" && Number.isFinite(sentAt) && sentAt <= now && now - sentAt <= MAX_WAIT_MS
+    ? sentAt
+    : undefined;
 
 type StoredFile = { name: string; type: string; size: number; token: string };
 
@@ -47,9 +56,10 @@ export const takePendingTurn = <S>(conversationId: string): PendingTurn<S> | und
     const raw = sessionStorage.getItem(key(conversationId));
     if (!raw) return undefined;
     clearPendingTurn(conversationId);
-    const { documentFiles, ...turn } = JSON.parse(raw);
+    const { documentFiles, sentAt, ...turn } = JSON.parse(raw);
     return {
       ...turn,
+      sentAt: keptSentAt(sentAt),
       documentFiles: (documentFiles as StoredFile[]).map(({ name, type, size, token }) => {
         const file = new File([], name, { type });
         Object.defineProperty(file, "size", { value: size });

@@ -37,6 +37,7 @@ import {
 } from "@/utilities/storageQuota";
 import {
   buildMessageRequest,
+  documentWaitSeconds,
   mapCreateMessageResponse,
   mapToConversationMessage,
   updateLastTempMessage,
@@ -119,6 +120,12 @@ type SendRequestProps = {
    * them first, then waits for them, both as steps of the turn.
    */
   documentFiles?: File[];
+  /**
+   * When the user pressed Send (ms), set by the resend of a turn a reload
+   * interrupted while its documents were parsed: its clock and the document
+   * wait run from the first Send, not from the reload.
+   */
+  sentAt?: number;
 };
 
 
@@ -155,7 +162,8 @@ export const sendRequest = async ({
   models,
   attachments,
   documentIds,
-}: SendRequestProps & { documentIds?: string[] }) => {
+  documentWaitS,
+}: SendRequestProps & { documentIds?: string[]; documentWaitS?: number }) => {
   const { url, payload } = buildMessageRequest({
     conversationId,
     mode: "sync",
@@ -168,6 +176,7 @@ export const sendRequest = async ({
     models,
     attachments,
     documentIds,
+    documentWaitS,
   });
   const response = await api.post<CreateMessageResponse>(url, payload);
   rememberStorageQuota(conversationId, response.data as Record<string, unknown>);
@@ -491,11 +500,22 @@ export const useSendRequest = (conversationId?: string) => {
       attachments,
       sentDocuments,
       documentFiles,
+      sentAt,
     }: SendRequestProps) => {
+      // The live clock runs from the send, the backend's from the agent
+      // request: the time spent here on the documents is sent with it.
+      const heldFrom = sentAt ?? Date.now();
       const requireAll = documentFiles?.some(preparedToken);
       let documentIds: string[] | undefined;
       if (documentFiles?.length && conversationId) {
-        savePendingTurn(conversationId, { query, settings, modelSelection, attachments, documentFiles });
+        savePendingTurn(conversationId, {
+          query,
+          settings,
+          modelSelection,
+          attachments,
+          documentFiles,
+          sentAt: heldFrom,
+        });
       }
       try {
         const sent =
@@ -507,6 +527,8 @@ export const useSendRequest = (conversationId?: string) => {
         // Sent now, or back in the composer.
         if (conversationId) clearPendingTurn(conversationId);
       }
+      const documentWaitS =
+        documentFiles?.length || sentDocuments?.documents.length ? documentWaitSeconds(heldFrom, Date.now()) : undefined;
       const cachedModels =
         models ??
         queryClient.getQueryData<ModelListResponse>([QUERY_KEYS.models]);
@@ -525,6 +547,7 @@ export const useSendRequest = (conversationId?: string) => {
         models: cachedModels,
         attachments,
         documentIds,
+        documentWaitS,
       });
 
       // Everything the stream has painted into the bubble so far. Declared
@@ -548,6 +571,7 @@ export const useSendRequest = (conversationId?: string) => {
             models: cachedModels,
             attachments,
             documentIds,
+            documentWaitS,
           }),
         );
       }
@@ -841,9 +865,11 @@ export const useSendRequest = (conversationId?: string) => {
         );
       }
 
+      // A resend after a reload keeps the first Send: the live clock reads it from this id.
+      const sentAt = newMessage.sentAt ?? Date.now();
       const optimisticMessage = {
-        id: `temp-${Date.now()}`,
-        timestamp: new Date().toISOString(),
+        id: `temp-${sentAt}`,
+        timestamp: new Date(sentAt).toISOString(),
         conversation_id: conversationId,
         input: newMessage.query,
         output: "",
