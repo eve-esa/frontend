@@ -5,7 +5,7 @@ type ModelList = {
   custom: { id: string }[];
   providers: { id: string; models: { id: string }[] }[];
 };
-type TokenUsage = { used_tokens: number };
+type TokenUsage = { unlimited: boolean; used_ratio: number | null };
 
 const EXTERNAL = "Using external LLM provider";
 /** A working Mistral key. Without it the turn on the own model is not sent. */
@@ -33,7 +33,8 @@ test("the token wheel names an external provider for the user's own model @dev",
     await wheel.hover();
     return page.getByRole("tooltip");
   };
-  const used = async () => (await api.get<TokenUsage>("/users/me/token-usage")).body.used_tokens;
+  const usage = async () => (await api.get<TokenUsage>("/users/me/token-usage")).body;
+  const used = async () => (await usage()).used_ratio ?? 0;
 
   const { providers } = (await api.get<ModelList>("/models")).body;
   const provider = REAL_KEY
@@ -79,9 +80,10 @@ test("the token wheel names an external provider for the user's own model @dev",
 
     await pick(eveModel);
     await expect(await hover()).not.toContainText(EXTERNAL);
-    await expect(wheel).toHaveAttribute("aria-label", "Token usage for this billing period");
+    await expect(wheel).toHaveAttribute("aria-label", "Plan usage for this billing period");
 
-    if (REAL_KEY) {
+    // An unlimited plan has no used share to watch.
+    if (REAL_KEY && !(await usage()).unlimited) {
       const before = await used();
       await chat.composer.send("Reply with the single word: hello");
       await chat.composer.waitIdle();
