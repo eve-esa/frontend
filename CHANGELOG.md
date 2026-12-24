@@ -16,6 +16,24 @@ Release and promotes staging. Production is promoted from there by an explicit d
 The "Pilot history" section at the bottom predates this repository's version series: no tag was ever
 cut for it. The released tags start at `v0.0.1`.
 
+## [1.6.0](https://github.com/eve-esa/frontend/compare/v1.5.0...v1.6.0) (2026-12-24)
+
+
+### Added
+
+* **citations:** copy a source as BibTeX from the source card ([#265](https://github.com/eve-esa/frontend/issues/265)) ([eb46099](https://github.com/eve-esa/frontend/commit/eb46099214afef25d9ad506d1f31fb2cf12bee0e))
+* **citations:** full BibTeX entries from the DOI record ([#269](https://github.com/eve-esa/frontend/issues/269)) ([432796b](https://github.com/eve-esa/frontend/commit/432796be9f19acbd119fad36497e6ad05d616039))
+* show usage per API key in settings ([#262](https://github.com/eve-esa/frontend/issues/262)) ([007ef4d](https://github.com/eve-esa/frontend/commit/007ef4d1a133278644c377937315bc0abae8efa6))
+* **toolkits:** add auto mode, skills and subagents to the toolkits page (flag FEATURE_TOOLKITS_BROWSER, prod off) ([#264](https://github.com/eve-esa/frontend/issues/264)) ([388e6e6](https://github.com/eve-esa/frontend/commit/388e6e605adbf886c3e30ea785f717ba08a61822))
+* **toolkits:** browse toolkits on a /toolkits page (flag FEATURE_TOOLKITS_BROWSER, prod off) ([#263](https://github.com/eve-esa/frontend/issues/263)) ([e5ac54b](https://github.com/eve-esa/frontend/commit/e5ac54bf307c18b4e492f0162597ad7935266b60))
+* **usage:** show plan usage as a percentage ([#270](https://github.com/eve-esa/frontend/issues/270)) ([d5791ca](https://github.com/eve-esa/frontend/commit/d5791ca0c1ea0dc25d7b51476422eae42709c798))
+
+
+### Fixed
+
+* **chat:** send the document wait with the turn so a reload keeps its time ([#272](https://github.com/eve-esa/frontend/issues/272)) ([d50eb15](https://github.com/eve-esa/frontend/commit/d50eb15817e0e1f0d5e3a320399e5e236a2c1168))
+* **chat:** show the composer buttons as icons, Control Panel named in a tooltip ([#268](https://github.com/eve-esa/frontend/issues/268)) ([c3818de](https://github.com/eve-esa/frontend/commit/c3818de49c9eecd607d971af626c375787620a2b))
+
 ## [1.5.0](https://github.com/eve-esa/frontend/compare/v1.4.0...v1.5.0) (2026-12-18)
 
 
