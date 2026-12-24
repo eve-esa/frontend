@@ -1,3 +1,4 @@
+import { usedShareLabel } from "@/utilities/usageShare";
 import { ChatPage, flagOrEnvOn, LoginPage, LogoutDialog, SettingsPage, SignedOutPage } from "../pages";
 import { pickCountry } from "../pages/ProfileDialog";
 import {
@@ -22,7 +23,7 @@ type CustomModelRow = { id: string; display_name: string; has_api_key: boolean }
 
 type ModelList = { custom: CustomModelRow[] };
 
-type TokenUsage = { unlimited: boolean; used_tokens: number };
+type TokenUsage = { unlimited: boolean; used_ratio: number | null };
 
 // Staging reads replicas: a read right after a write can still answer the old value.
 const READ_BACK = { timeout: 10_000 };
@@ -164,7 +165,7 @@ test.describe("settings page @dev", () => {
     await test.step("usage: the figure matches the API, and CO2eq calculates", async () => {
       if (!(await settings.offers("usage"))) return;
       // The API is read before and after the section loads: the figure on screen must be one of
-      // the two readings, so a token spent by another run in between does not fail the step.
+      // the two readings, so a call by another run in between does not fail the step.
       const readUsage = async () => {
         const usage = await api.get<TokenUsage>("/users/me/token-usage");
         expect(usage.status).toBe(200);
@@ -172,16 +173,14 @@ test.describe("settings page @dev", () => {
       };
       const before = await readUsage();
       await settings.openSection("usage");
-      const used = page.getByTestId("settings-usage-used");
-      await expect(used).toBeVisible();
-      // Displayed grouped (12,345): drop every grouping mark and space, then parse.
-      const shown = Number((await used.innerText()).replace(/[\s,.\u00a0\u202f]/g, ""));
-      const after = await readUsage();
-      expect(Number.isInteger(shown), "the used figure parses as an integer").toBe(true);
-      expect(shown).toBeGreaterThanOrEqual(before.used_tokens);
-      expect(shown).toBeLessThanOrEqual(after.used_tokens);
-      if (after.unlimited) {
+      if (before.unlimited) {
         await expect(page.getByTestId("settings-usage-unlimited")).toBeVisible();
+      } else {
+        const used = page.getByTestId("settings-usage-used");
+        await expect(used).toBeVisible();
+        const shown = (await used.innerText()).trim();
+        const after = await readUsage();
+        expect([usedShareLabel(before.used_ratio), usedShareLabel(after.used_ratio)]).toContain(shown);
       }
       await page.getByTestId("settings-usage-calculate").click();
       await expect(page.getByTestId("settings-usage-co2eq")).toBeVisible({ timeout: 30_000 });
