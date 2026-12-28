@@ -14,6 +14,7 @@ import { CUSTOM_MODELS_ENABLED, STORAGE_QUOTA_ENABLED } from "@/utilities/featur
 import { formatBytes } from "@/utilities/formatBytes";
 import { remainingShareLabel, usedPercent, usedShareLabel } from "@/utilities/usageShare";
 import "@/utilities/dayjs";
+import { FreeUpSpace } from "./FreeUpSpace";
 import { SettingsPanel, SettingsSection } from "./SettingsSection";
 
 const NUMBER = new Intl.NumberFormat("en-US");
@@ -260,8 +261,8 @@ const StorageBudget = () => {
     <SettingsPanel className="mt-4">
       <h2 className="text-lg font-bold text-natural-50">Storage</h2>
       <p className="mt-1 mb-4 text-sm text-natural-200">
-        Files, sandbox workspace and large tool results. Delete files or
-        conversations to free space.
+        Files, sandbox workspace and large tool results. When storage is full,
+        new files are not saved.
       </p>
       {body}
       {usage && (
@@ -282,6 +283,7 @@ const StorageBudget = () => {
           </Button>
         </div>
       )}
+      <FreeUpSpace />
     </SettingsPanel>
   );
 };

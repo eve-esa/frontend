@@ -22,6 +22,7 @@ export const QUERY_KEYS = {
   profile: "profile",
   tokenUsage: "tokenUsage",
   storageUsage: "storageUsage",
+  conversationStorage: "conversationStorage",
   publicCollections: "publicCollections",
   mcpServers: "mcpServers",
   mcpServer: "mcpServer",

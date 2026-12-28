@@ -22,6 +22,9 @@ vi.mock("@/services/useStorageUsage", () => ({
   useStorageUsage: () => storageUsage(),
   useRecountStorageUsage: () => storageRecount(),
 }));
+vi.mock("./FreeUpSpace", () => ({
+  FreeUpSpace: () => <div data-testid="settings-free-space" />,
+}));
 vi.mock("@/services/useTokenUsage", () => ({
   useTokenUsage: () => tokenUsage(),
 }));
@@ -273,6 +276,11 @@ describe("UsageSection storage", () => {
     );
   });
 
+  it("offers to free up space in the storage panel", () => {
+    render(<UsageSection />);
+    expect(screen.getByTestId("settings-free-space")).toBeTruthy();
+  });
+
   it("recounts storage from the button", () => {
     const mutate = vi.fn();
     storageRecount.mockReturnValue({ mutate, isPending: false, isError: false });
@@ -337,5 +345,6 @@ describe("UsageSection storage", () => {
     render(<UsageSection />);
     expect(screen.queryByRole("heading", { name: "Storage" })).toBeNull();
     expect(screen.queryByText(/your storage/)).toBeNull();
+    expect(screen.queryByTestId("settings-free-space")).toBeNull();
   });
 });
