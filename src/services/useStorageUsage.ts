@@ -50,10 +50,45 @@ export const useRecountStorageUsage = () => {
   });
 };
 
+export type ConversationStorageItem = {
+  id: string;
+  name: string;
+  /** UTC without an offset, as every date of this API. */
+  created_at: string | null;
+  size_bytes: number;
+};
+
+/** The totals cover every conversation with files, not only the ones in the list. */
+export type ConversationStorageResponse = {
+  conversations: ConversationStorageItem[];
+  total_count: number;
+  total_bytes: number;
+};
+
+/** `GET /users/me/storage-usage/conversations`: the largest conversations first. */
+export const httpGetConversationStorage = async (): Promise<ConversationStorageResponse> => {
+  const { data } = await api.get<ConversationStorageResponse>(
+    `/users/me/storage-usage/conversations`
+  );
+  return data;
+};
+
+/** The backend lists the stored files on each call, so a window focus does not repeat it. */
+export const useConversationStorage = () => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.conversationStorage],
+    queryFn: () => httpGetConversationStorage(),
+    enabled: STORAGE_QUOTA_ENABLED,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
+  });
+};
+
 /** No-op with the flag off, so a backend without the endpoint never sees the call. */
 export function invalidateStorageUsage(queryClient: QueryClient) {
   if (!STORAGE_QUOTA_ENABLED) return Promise.resolve();
-  return queryClient.invalidateQueries({
-    queryKey: [QUERY_KEYS.storageUsage],
-  });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.storageUsage] }),
+    queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.conversationStorage] }),
+  ]);
 }

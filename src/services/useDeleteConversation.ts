@@ -41,7 +41,7 @@ export const describeDeleteConversationError = (
   return { message: handleApiError(apiError as ApiError), retryable: false };
 };
 
-const httpDeleteConversation = async (id: string | null) => {
+export const httpDeleteConversation = async (id: string | null) => {
   if (!id) return;
   const { data } = await api.delete(`/conversations/${id}`);
   return data;

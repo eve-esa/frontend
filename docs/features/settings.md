@@ -21,6 +21,11 @@ environment. A link to a section that is not listed opens Profile. There are six
   **Calculate** adds your activity since you joined: messages, characters and an estimated CO2eq,
   in grams below 1 kg. The estimate is not yet verified. With the flag off, CO2eq stays in the
   user menu.
+  With `FEATURE_STORAGE_QUOTA` (default off), a **Storage** panel shows the space used and what
+  remains. Under it, **Free up space** lists the conversations that hold files, largest first.
+  Tick the ones you no longer need: the button says how many and how much space that frees.
+  Deleting asks first and cannot be undone. A file another conversation still shows is kept, so
+  the space freed can be a little less.
 - **API keys** (`FEATURE_API_KEYS`): create a key with an expiry, copy it from the one-time reveal
   (it is not shown again), and delete a key after confirming its name. A **Quickstart** shows how
   to call EVE with it. Requests made with a key count toward the same token budget as your chats.
