@@ -43,18 +43,18 @@ Toolkits are the tools EVE can call while it answers.
 The EVE knowledge base search is the toolkit available today, and it is on by default. With it
 off, answers have no sources.
 
-With `FEATURE_TOOLKITS_BROWSER` on (default off), the Toolkits menu also has **Browse all
-toolkits**, and the Shared toolkits panel has a full screen button. Both open the Toolkits page
-(`/toolkits`), which fills the window (Back returns to the chat), with every toolkit as a card and its tools listed on it. Type in the search box to filter by
+With `FEATURE_TOOLKITS_BROWSER` on (default off), the sidebar entry is called **Plugins** and
+opens the Plugins page (`/toolkits`) directly, in place of the Toolkits menu and the Shared
+toolkits panel. The page fills the window (Back returns to the chat), with every toolkit as a card and its tools listed on it. Type in the search box to filter by
 toolkit or tool name and description, filter by On or Off, and open a card to read each tool's
-description. The switch on a card is the same choice as the switch in the panel.
+description.
 **Enable all** and **Disable all** switch every toolkit shown at once, so after a search they act
 on the matching toolkits only. A toolkit that still needs credentials is left off.
 
 **Auto** (on the same page) hands the choice to the agent: each message is sent with
 `auto_select: true`, and the backend attaches every enabled toolkit the user can use (not
 those still waiting for required credentials). The switches, the On and Off filters and the bulk
-buttons are greyed out, here and in the side panel. The user's own choice stays stored and comes
+buttons are greyed out. The user's own choice stays stored and comes
 back when Auto is switched off. The list is still sent, so a backend without auto mode falls back
 to it.
 

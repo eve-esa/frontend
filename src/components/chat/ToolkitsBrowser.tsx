@@ -28,7 +28,7 @@ import {
   useGetMcpServers,
   type McpServerPublic,
 } from "@/services/useGetMcpServers";
-import { enabledToolkits } from "@/utilities/toolkits";
+import { enabledToolkits, TOOLKITS_PAGE_LABEL } from "@/utilities/toolkits";
 import { isBlockedByCredentials } from "@/utilities/toolkitCredentials";
 import { McpAttributionButton } from "./McpServerAttribution";
 import { ToolkitCredentialsLink } from "./ToolkitCredentialsLink";
@@ -258,7 +258,7 @@ export const ToolkitsBrowser = () => {
               data-testid="toolkits-title"
               className="text-2xl font-semibold text-natural-50"
             >
-              Toolkits, skills and subagents
+              {TOOLKITS_PAGE_LABEL}
             </h1>
             <p className="mt-1 max-w-3xl text-sm text-natural-200 font-['NotesESA'] leading-6">
               Toolkits (MCP servers) give the assistant tools to call, skills give it
@@ -632,7 +632,10 @@ const ToolkitCard = ({
       )}
     >
       <div className="flex min-w-0 items-start justify-between gap-3">
-        <h3 className="min-w-0 break-words text-lg font-semibold leading-tight text-natural-50">
+        <h3
+          data-testid="toolkits-browser-card-name"
+          className="min-w-0 break-words text-lg font-semibold leading-tight text-natural-50"
+        >
           <Highlight text={server.name} query={query} />
         </h3>
         <ToolkitSwitch server={server} on={on} auto={auto} onToggle={onToggle} />

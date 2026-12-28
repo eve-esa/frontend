@@ -49,6 +49,7 @@ test.describe("toolkits panel @prod", () => {
       return;
     }
     await panel.open();
-    expect((await panel.listedNames()).sort()).toEqual(enabled);
+    // The Plugins page loads the catalog 20 rows at a time, so the first cards are not the full list.
+    await expect.poll(async () => (await panel.listedNames()).sort()).toEqual(enabled);
   });
 });

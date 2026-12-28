@@ -1,7 +1,16 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const flags = vi.hoisted(() => ({ browser: false }));
+
+vi.mock("@/utilities/features", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utilities/features")>()),
+  get TOOLKITS_BROWSER_ENABLED() {
+    return flags.browser;
+  },
+}));
 
 vi.mock("@/services/useGetMcpServers", () => ({
   useGetMcpServers: () => ({
@@ -45,6 +54,10 @@ vi.mock("@/components/ui/Menubar", () => {
 });
 
 describe("Toolkits menu", () => {
+  afterEach(() => {
+    flags.browser = false;
+  });
+
   it("opens the shared toolkits panel", async () => {
     const { ToolkitsMenuBar } = await import("./ToolkitsMenuBar");
     const html = renderToStaticMarkup(
@@ -56,5 +69,21 @@ describe("Toolkits menu", () => {
     expect(html).toContain("Shared toolkits");
     expect(html).toContain('data-testid="sidebar-toolkits-shared"');
     expect(html).not.toContain('data-testid="sidebar-toolkits-skills"');
+    expect(html).not.toContain("Plugins");
+  });
+
+  it("is one entry to the page, with no shared toolkits, when the page is on", async () => {
+    flags.browser = true;
+    const { ToolkitsMenuBar } = await import("./ToolkitsMenuBar");
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ToolkitsMenuBar isOpen={true} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('data-testid="sidebar-toolkits"');
+    expect(html).toContain("Plugins");
+    expect(html).not.toContain("Shared toolkits");
+    expect(html).not.toContain("Browse all toolkits");
   });
 });

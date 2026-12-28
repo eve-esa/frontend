@@ -7,6 +7,12 @@ import { DEFAULT_MCP_SERVER_NAMES } from "./mcpServers";
 /** The Toolkits page, with FEATURE_TOOLKITS_BROWSER on (router.tsx). */
 export const TOOLKITS_PATH = "/toolkits";
 
+/**
+ * What the user reads for that page, in the sidebar and as its title. It holds
+ * toolkits, skills and subagents, so it is not called after one of the three.
+ */
+export const TOOLKITS_PAGE_LABEL = "Plugins";
+
 const isDefault = (server: McpServerPublic) =>
   DEFAULT_MCP_SERVER_NAMES.includes(server.name);
 

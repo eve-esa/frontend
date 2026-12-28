@@ -691,7 +691,12 @@ test.describe("theme switch", () => {
 
       await noShadow("Knowledge Base menubar", page.getByTestId("knowledge-base-menu"), MENUBAR);
       const toolkits = page.getByTestId("sidebar-toolkits");
-      if ((await toolkits.count()) > 0) await noShadow("Toolkits menubar", toolkits, MENUBAR);
+      if ((await toolkits.count()) > 0) {
+        // With FEATURE_TOOLKITS_BROWSER on the entry is a plain button, outside any Menubar.
+        const menubar = page.locator(MENUBAR.closest, { has: toolkits });
+        const read = (await menubar.count()) > 0 ? MENUBAR : {};
+        await noShadow("Toolkits entry", toolkits, read);
+      }
       await noShadow("profile entry menubar", chat.userMenu, MENUBAR);
       await noShadow(
         "conversation row menubar",
