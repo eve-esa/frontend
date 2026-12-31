@@ -1,35 +1,30 @@
-import { expect, test } from "@playwright/test";
 import { canWrite } from "../fixtures";
 import {
   bodyOf,
-  cognitoRegion,
   complete,
   createKey,
+  expect,
   modelOf,
-  openSession,
   revokeKey,
-  servedConfig,
+  test,
 } from "./session";
 
 type ApiKeyRow = { id: string; status: string; token_suffix: string | null; token?: string };
 type Usage = { prompt_tokens: number; completion_tokens: number; total_tokens: number };
 
-// A trace would hold the bearer, the plaintext key and the Cognito password.
+// A trace would hold the bearer, the plaintext key and the password.
 test.use({ trace: "off" });
 
 test.describe("api keys over the /v1 gateway @dev", () => {
-  test.beforeEach(async ({ playwright, baseURL }, testInfo) => {
+  test.beforeEach(({ baseURL }, testInfo) => {
     const origin = new URL(baseURL as string).origin;
     test.skip(!canWrite(origin, testInfo.project.name), "creates API keys: not on a production target");
-    const config = await servedConfig(playwright.request, origin);
-    test.skip(!cognitoRegion(config.AUTH_ISSUER ?? ""), "the target does not sign in through Cognito");
   });
 
   test("a new key works on /v1, is listed once, and is refused after the delete", async ({
-    playwright,
-    baseURL,
+    openSession,
   }) => {
-    const session = await openSession(playwright.request, baseURL as string);
+    const session = await openSession();
     let keyId: string | undefined;
     try {
       const key = await createKey(session, "lifecycle");
@@ -62,13 +57,13 @@ test.describe("api keys over the /v1 gateway @dev", () => {
       // the list may read a secondary that lags the create.
       await expect
         .poll(async () => {
-          const list = await session.request.get("/api/users/api-keys");
+          const list = await session.request.get("users/api-keys");
           const rows = (await list.json()) as ApiKeyRow[];
           const row = rows.find((candidate) => candidate.id === key.id);
           return row?.status;
         })
         .toBe("active");
-      const list = await session.request.get("/api/users/api-keys");
+      const list = await session.request.get("users/api-keys");
       const listed = ((await list.json()) as ApiKeyRow[]).find((row) => row.id === key.id);
       expect(listed?.token_suffix).toBe(key.token_suffix);
       expect(listed && "token" in listed, "the list carries no token field").toBe(false);
@@ -78,7 +73,7 @@ test.describe("api keys over the /v1 gateway @dev", () => {
       keyId = undefined;
 
       // The key lookup is a write (it stamps last_used_at), so it reads the primary: refused at once.
-      const refused = await withKey.get("/api/v1/models");
+      const refused = await withKey.get("v1/models");
       expect(refused.status()).toBe(401);
       expect(await refused.json()).toEqual({ detail: "Invalid or revoked API key" });
     } finally {
@@ -87,11 +82,11 @@ test.describe("api keys over the /v1 gateway @dev", () => {
     }
   });
 
-  test("garbage keys get 401 with a plain detail", async ({ playwright, baseURL }) => {
-    const session = await openSession(playwright.request, baseURL as string);
+  test("garbage keys get 401 with a plain detail", async ({ openSession }) => {
+    const session = await openSession();
     try {
       // Not eve_ plus 64 hex: refused on its shape, before any lookup.
-      const malformed = await (await session.as("eve_garbage")).get("/api/v1/models");
+      const malformed = await (await session.as("eve_garbage")).get("v1/models");
       expect(malformed.status()).toBe(401);
       expect(await malformed.json()).toEqual({ detail: "Invalid API key format" });
 
@@ -106,10 +101,10 @@ test.describe("api keys over the /v1 gateway @dev", () => {
     }
   });
 
-  test("the eve/ model answers through a key @slow", async ({ playwright, baseURL }) => {
+  test("the eve/ model answers through a key @slow", async ({ openSession }) => {
     test.skip(process.env.E2E_SLOW !== "1", "RunPod cold start: set E2E_SLOW=1 to run it");
     test.setTimeout(330_000);
-    const session = await openSession(playwright.request, baseURL as string);
+    const session = await openSession();
     let keyId: string | undefined;
     try {
       const key = await createKey(session, "eve");

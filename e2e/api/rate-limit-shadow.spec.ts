@@ -1,8 +1,7 @@
-import { expect, test } from "@playwright/test";
 import { canWrite } from "../fixtures";
-import { cognitoRegion, openSession, servedConfig } from "./session";
+import { expect, test } from "./session";
 
-// A trace would hold the bearer and the Cognito password.
+// A trace would hold the bearer and the password.
 test.use({ trace: "off" });
 
 const CALLS = 40;
@@ -20,17 +19,15 @@ const CALLS = 40;
  * Side effect: 40 error_log rows with error_type RateLimitShadowTest, which no API deletes.
  */
 test.describe("request rate limiter in shadow mode @dev", () => {
-  test("calls past the errlog burst all go through", async ({ playwright, baseURL }, testInfo) => {
+  test("calls past the errlog burst all go through", async ({ openSession, baseURL }, testInfo) => {
     const origin = new URL(baseURL as string).origin;
     test.skip(!canWrite(origin, testInfo.project.name), "writes error logs: not on a production target");
-    const config = await servedConfig(playwright.request, origin);
-    test.skip(!cognitoRegion(config.AUTH_ISSUER ?? ""), "the target does not sign in through Cognito");
 
-    const session = await openSession(playwright.request, origin);
+    const session = await openSession();
     try {
       const responses = await Promise.all(
         Array.from({ length: CALLS }, (_, index) =>
-          session.request.post("/api/log-error", {
+          session.request.post("log-error", {
             data: {
               error_type: "RateLimitShadowTest",
               error_message: "rate limiter shadow test, ignore",

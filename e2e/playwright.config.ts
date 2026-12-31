@@ -9,7 +9,7 @@ import { defineConfig, devices } from "@playwright/test";
  * storage state under `e2e/.auth/` (gitignored).
  *
  * Every project runs the browser specs (`specs/`) and the API specs (`api/`,
- * no browser), so one command covers an environment; `yarn e2e --project=dev
+ * a browser for the sign-in only), so one command covers an environment; `yarn e2e --project=dev
  * api/` runs the API specs alone.
  *
  * Specs tagged @signup create a new account on every run, so they are opt-in: skipped

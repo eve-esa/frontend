@@ -1,14 +1,12 @@
-import { expect, test } from "@playwright/test";
 import { canWrite } from "../fixtures";
 import {
   bodyOf,
-  cognitoRegion,
   complete,
   createKey,
+  expect,
   modelOf,
-  openSession,
   revokeKey,
-  servedConfig,
+  test,
   type ApiSession,
 } from "./session";
 
@@ -19,28 +17,25 @@ type TokenUsage = {
   remaining_ratio: number | null;
 };
 
-// A trace would hold the bearer, the plaintext key and the Cognito password.
+// A trace would hold the bearer, the plaintext key and the password.
 test.use({ trace: "off" });
 
 async function usage(session: ApiSession): Promise<TokenUsage> {
-  const response = await session.request.get("/api/users/me/token-usage");
+  const response = await session.request.get("users/me/token-usage");
   expect(response.status()).toBe(200);
   return (await response.json()) as TokenUsage;
 }
 
 test.describe("plan budget on the /v1 gateway @dev", () => {
-  test.beforeEach(async ({ playwright, baseURL }, testInfo) => {
+  test.beforeEach(({ baseURL }, testInfo) => {
     const origin = new URL(baseURL as string).origin;
     test.skip(!canWrite(origin, testInfo.project.name), "spends budget: not on a production target");
-    const config = await servedConfig(playwright.request, origin);
-    test.skip(!cognitoRegion(config.AUTH_ISSUER ?? ""), "the target does not sign in through Cognito");
   });
 
   test("one completion raises the used share of the plan, by a small amount", async ({
-    playwright,
-    baseURL,
+    openSession,
   }) => {
-    const session = await openSession(playwright.request, baseURL as string);
+    const session = await openSession();
     let keyId: string | undefined;
     try {
       const before = await usage(session);
@@ -77,7 +72,7 @@ test.describe("plan budget on the /v1 gateway @dev", () => {
     }
   });
 
-  test("an exhausted budget answers 429 token_budget_exceeded", async ({ playwright, baseURL }) => {
+  test("an exhausted budget answers 429 token_budget_exceeded", async ({ openSession }) => {
     // Precondition, prepared by the operator: an account a few short calls away from its cap.
     // Give it a plan of its own: a row in the backend's `plans` collection with a tiny
     // limits.model_spend_usd, for example 0.00001. One call here costs a few millionths of a dollar.
@@ -88,7 +83,7 @@ test.describe("plan budget on the /v1 gateway @dev", () => {
       !email || !password,
       "needs E2E_BUDGET_EXHAUSTED_EMAIL and E2E_BUDGET_EXHAUSTED_PASSWORD, an account a few calls away from its cap",
     );
-    const session = await openSession(playwright.request, baseURL as string, { email, password });
+    const session = await openSession({ email, password });
     let keyId: string | undefined;
     try {
       const before = await usage(session);

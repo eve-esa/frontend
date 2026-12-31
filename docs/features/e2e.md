@@ -20,7 +20,7 @@ docker run --rm -it -v "$PWD":/work -w /work \
 | `dev` (default in CI) | every spec |
 | `staging` | every spec, from the promoted release tag |
 | `prod-readonly` | specs tagged `@prod` only; none of them writes data |
-| `local` | every browser spec, against the compose stack (Keycloak login); the API specs skip |
+| `local` | every spec, against the compose stack (Keycloak login) |
 
 - `E2E_EMAIL`, `E2E_PASSWORD`: the test account of the target environment. In CI they are secrets of the `esa-eve-dev` environment for dev and of `esa-eve-staging` for staging (which accepts `v*` tags only, hence the tag ref). A run without them stops before sign-in with an error naming both.
 - `E2E_TARGET`: overrides the base URL of the chosen project, for example a preview host.
@@ -77,15 +77,15 @@ Making steps 1 and 4 automatic later, two options:
 - `e2e/fixtures/index.ts`: the `test` to import. It provides `authedPage`, the page objects, and `api`, `GET` and `PATCH /api/...` helpers that send the bearer the signed-in app holds. When the required profile dialog covers the chat after sign-in (`FEATURE_PROFILE_FIELDS` on, the test account lacking country or institution), the sign-in fills it with fixed values. Nothing writes to a production host (`eve-chat.chat`, `app.eve-chat.chat`, whatever the project or `E2E_TARGET`) or in the `prod-readonly` project: the sign-in and `api.patch` fail there instead.
 - `e2e/specs/`: one file per behaviour. Each test checks the UI and then reads the persisted state through `api`.
 - `e2e/fixtures/png.ts`: a two-tone PNG built in memory with a unique name per run, for the upload specs (`artifacts.spec.ts`: an image attached to a turn and an image on the Artifacts page, each opened in the lightbox, zoomed, panned and reset, then read back from `GET /api/conversations/{id}` and `GET /api/artifacts`). Artifacts have no delete route, so every run leaves its two small images on the test account.
-- `e2e/api/`: API specs with no browser (below).
+- `e2e/api/`: API specs, with a browser for the sign-in only (below).
 
 ## API suites
 
-`e2e/api/` holds Playwright API tests (`APIRequestContext`, no browser) for API keys, the OpenAI-compatible `/v1` gateway, the token budget and the request rate limiter. Every project runs them next to the browser specs, so `corepack yarn e2e --project=dev` covers both; `corepack yarn e2e --project=dev api/` runs them alone.
+`e2e/api/` holds Playwright API tests (`APIRequestContext`) for API keys, the OpenAI-compatible `/v1` gateway, the token budget and the request rate limiter. Every project runs them next to the browser specs, so `corepack yarn e2e --project=dev` covers both; `corepack yarn e2e --project=dev api/` runs them alone.
 
-- `session.ts` signs in without a browser: it reads `AUTH_ISSUER` and `AUTH_CLIENT_ID` from the `window.__EVE_CONFIG__` the target serves, then calls Cognito `InitiateAuth` with `USER_PASSWORD_AUTH` and `E2E_EMAIL`, `E2E_PASSWORD`. Those tokens carry no `openid` scope, so the account must have signed in once through the hosted page (the browser specs do). A target that signs in through Keycloak (`local`) skips the API specs.
+- `session.ts` provides the `test` to import, with `openSession()`: it signs in through the hosted page in a context of its own, with `E2E_EMAIL` and `E2E_PASSWORD`, takes the access token the app holds and closes the page. The suite does not need the Cognito app client to allow a password flow, and it works with the Keycloak of the `local` project too. Request paths are relative (`users/api-keys`), because the compose backend has no `/api` prefix.
 - Each spec signs in on its own, creates its own 1 day key and revokes it in a `finally`. All three write, so they are `@dev` and never run on a production host or in `prod-readonly`.
-- Traces are off in these files: a trace would hold the bearer, the plaintext key and the Cognito password.
+- Traces are off in these files: a trace would hold the bearer, the plaintext key and the password.
 
 | Spec | Proves |
 |---|---|

@@ -63,6 +63,8 @@ export function canWrite(appOrigin: string, projectName: string): boolean {
   return projectName !== "prod-readonly" && !PROD_HOSTS.has(new URL(appOrigin).hostname);
 }
 
+export type Credentials = { email: string; password: string };
+
 /** What the sign-in fills when the required profile dialog blocks the chat. */
 export const E2E_PROFILE_FIELDS = { country: "Italy", institution: "EVE e2e" };
 
@@ -73,9 +75,15 @@ export const E2E_PROFILE_FIELDS = { country: "Italy", institution: "EVE e2e" };
  * account lacking country or institution, the required profile dialog covers
  * the chat: it is filled with E2E_PROFILE_FIELDS, except where the project
  * must not write (`writable` false, see canWrite), which fails with the reason instead.
+ * `credentials` signs in another account than the suite's own.
  */
-export async function signIn(page: Page, appOrigin: string, writable = true): Promise<void> {
-  if (!E2E_EMAIL || !E2E_PASSWORD) {
+export async function signIn(
+  page: Page,
+  appOrigin: string,
+  writable = true,
+  credentials: Credentials = { email: E2E_EMAIL, password: E2E_PASSWORD },
+): Promise<void> {
+  if (!credentials.email || !credentials.password) {
     throw new Error("E2E_EMAIL and E2E_PASSWORD must be set to run the suite");
   }
   await page.goto("/");
@@ -89,7 +97,7 @@ export async function signIn(page: Page, appOrigin: string, writable = true): Pr
     )
     .toBe(true);
   if (login.isOnIdentityProvider(appOrigin)) {
-    await login.signIn(E2E_EMAIL, E2E_PASSWORD);
+    await login.signIn(credentials.email, credentials.password);
     await page.waitForURL(
       (url) => url.origin === appOrigin && !url.pathname.startsWith("/callback"),
       { timeout: 45_000 },
